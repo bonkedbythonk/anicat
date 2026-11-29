@@ -41,6 +41,8 @@ struct TVSettingsView: View {
     @State private var confirmingDisconnect = false
     @State private var cacheBytes: UInt64?
     @State private var isPurging = false
+    @FocusState private var accountControlFocused: Bool
+    private static let accountSection = "account"
 
     // Two columns, the way tvOS's own Settings is laid out: who and what
     // this is on the left, held still, and the list scrolling on the right.
@@ -51,16 +53,30 @@ struct TVSettingsView: View {
             identity
                 .frame(width: 560)
                 .padding(.top, 140)
-            Form {
-                account
-                playback
-                remote
-                appearance
-                cinema
-                storage
-                TVSection("About") {
-                    AcknowledgementsButton {
-                        Text("Acknowledgements")
+            ScrollViewReader { proxy in
+                Form {
+                    account
+                        .id(Self.accountSection)
+                    playback
+                    remote
+                    appearance
+                    cinema
+                    storage
+                    TVSection("About") {
+                        AcknowledgementsButton {
+                            Text("Acknowledgements")
+                        }
+                    }
+                }
+                // The focus engine scrolls only far enough to show the
+                // focused row. Coming back up from the list, it stopped
+                // with the token field at the top edge, and the header,
+                // authorize URL and instructions above it stayed under the
+                // tab bar: nothing there takes focus, so no press could
+                // reach them.
+                .onChange(of: accountControlFocused) { _, focused in
+                    if focused {
+                        withAnimation { proxy.scrollTo(Self.accountSection, anchor: .top) }
                     }
                 }
             }
@@ -116,6 +132,7 @@ struct TVSettingsView: View {
                         confirmingDisconnect = true
                     }
                 }
+                .focused($accountControlFocused)
             } else {
                 Text("Browsing and playback work without an account. Your lists and progress tracking need one.")
                     .font(.system(size: 22))
@@ -141,6 +158,7 @@ struct TVSettingsView: View {
                     .autocorrectionDisabled()
                     .font(.system(size: 22, design: .monospaced))
                     .onSubmit { connect() }
+                    .focused($accountControlFocused)
 
                 Button(isConnecting ? "Connecting…" : "Connect") { connect() }
                     .disabled(isConnecting || tokenInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

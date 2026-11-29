@@ -58,11 +58,17 @@ public struct MangaReaderView: View {
     /// arbitrary page inside it, so `onPageChanged` keeps meaning the same
     /// thing to the Handoff advertisement in every mode.
     @State private var currentPageIndex: Int = 0
-    /// A page the scrubber asked the webtoon column to scroll to. Its own
-    /// value rather than `currentPageIndex`: rows write that on appear as
-    /// they scroll past, and scrolling to it on every write fought the
-    /// reader's own scrolling.
-    @State private var webtoonJump: Int?
+    /// The webtoon column's position as the page row at its top edge. Rows'
+    /// `onAppear` used to stand in for "the page being read", but a
+    /// LazyVStack builds rows ahead of the viewport, so the page recorded was
+    /// whichever was built last, and the column opened at its first page
+    /// whatever page the chapter had been left on.
+    @State private var webtoonPosition: ScrollPosition
+    /// Where the reader was when the app went to the background, put back on
+    /// return. Coming back from another app the phone's webtoon column
+    /// landed pages away from where it was left.
+    @State private var backgroundPage: Int?
+    @Environment(\.scenePhase) private var scenePhase
     @State private var readingMode: ReadingMode
     @State private var readingDirection: ReadingDirection
     @State private var offsetCover: Bool
@@ -101,8 +107,44 @@ public struct MangaReaderView: View {
     /// would take the bar away and close the popover under the pointer.
     private var chromeVisible: Bool { showControls || hoverChrome || showSettings }
 
-    @State private var currentZoom: CGFloat = 1.0
     @State private var finalZoom: CGFloat = 1.0
+    /// The pinch in flight and where a zoomed page has been dragged to. Not
+    /// `@State` of this view: they change every frame of a gesture, and each
+    /// change re-ran this whole body, the webtoon column with it, which made
+    /// a sideways drag on the phone visibly stutter while vertical scrolling
+    /// (the scroll view's own) stayed smooth. Only `ZoomPanTransform` reads
+    /// them, so only it is redrawn.
+    @State private var zoomPan = ZoomPan()
+
+    /// On the phone a zoomed page is dragged around rather than turned: the
+    /// same finger cannot mean both. The Mac pans nothing and keeps its
+    /// click zones.
+    private var zoomOwnsDrag: Bool {
+        #if os(iOS)
+        finalZoom > 1
+        #else
+        false
+        #endif
+    }
+
+    /// Keeps the zoomed page covering the frame. Webtoon only pans sideways:
+    /// its scroll view already moves it up and down.
+    private func clampedPan(_ offset: CGSize, in size: CGSize) -> CGSize {
+        let spare = max(finalZoom - 1, 0) / 2
+        let maxX = size.width * spare
+        let maxY = readingMode == .webtoon ? 0 : size.height * spare
+        return CGSize(
+            width: min(max(offset.width, -maxX), maxX),
+            height: min(max(offset.height, -maxY), maxY)
+        )
+    }
+
+    private func resetZoom() {
+        finalZoom = 1
+        zoomPan.live = 1
+        zoomPan.offset = .zero
+        zoomPan.start = .zero
+    }
     @State private var wasFullScreenBeforeOpen: Bool = false
     @State private var prefetcher = PagePrefetcher()
     /// Which pages turned out to be wide enough to be a double-page spread of
@@ -159,6 +201,7 @@ public struct MangaReaderView: View {
         self.chapterTitle = chapterTitle
         self.pageURLs = pageURLs
         self._currentPageIndex = State(initialValue: initialPage)
+        self._webtoonPosition = State(initialValue: ScrollPosition(id: initialPage, anchor: .top))
         self.onPageChanged = onPageChanged
         self.onNextChapter = onNextChapter
         self.onPrevChapter = onPrevChapter
@@ -462,27 +505,7 @@ public struct MangaReaderView: View {
                     }
                 }
                 .frame(width: geo.size.width, height: geo.size.height)
-                .scaleEffect(currentZoom * finalZoom)
-                // The reader is not on the TV, and the pinch is not in its SDK.
-                #if !os(tvOS)
-                .gesture(
-                    MagnificationGesture()
-                        .onChanged { value in
-                            // A hard pinch-in on a trackpad drives `value`
-                            // to 0, and a scale of 0 on the webtoon scroll
-                            // view is a singular transform: AppKit asserts
-                            // in NSCGSizeApplyInverseAffineTransform and the
-                            // app aborts (a user's M1, macOS 26.4.1). Held
-                            // at the unzoomed size, where onEnded settles it
-                            // anyway.
-                            currentZoom = max(value, 1 / finalZoom)
-                        }
-                        .onEnded { value in
-                            finalZoom = min(max(finalZoom * value, 1.0), 3.5)
-                            currentZoom = 1.0
-                        }
-                )
-                #endif
+                .modifier(ZoomPanTransform(state: zoomPan, finalZoom: finalZoom))
                 // Tap zones only apply for paged modes: webtoon already turns pages
                 // by scrolling, and a left/right split there would fight the scroll gesture.
                 // Middle third toggles controls (matches the old whole-page tap);
@@ -498,7 +521,7 @@ public struct MangaReaderView: View {
                 // inside the scroll content, where a tap gesture and a scroll
                 // coexist.
                 .overlay {
-                    if Self.inputMode(for: readingMode) == .pageTurn {
+                    if Self.inputMode(for: readingMode) == .pageTurn, !zoomOwnsDrag {
                         HStack(spacing: 0) {
                             Color.clear
                                 .contentShape(Rectangle())
@@ -533,6 +556,55 @@ public struct MangaReaderView: View {
                         #endif
                     }
                 }
+                // Outside the overlay rather than on the pages under it: the
+                // page-turn zones above took every touch, so on the phone a
+                // pinch over a paged chapter never reached the gesture.
+                // The reader is not on the TV, and the pinch is not in its SDK.
+                #if !os(tvOS)
+                .simultaneousGesture(
+                    MagnificationGesture()
+                        .onChanged { value in
+                            // A hard pinch-in on a trackpad drives `value`
+                            // to 0, and a scale of 0 on the webtoon scroll
+                            // view is a singular transform: AppKit asserts
+                            // in NSCGSizeApplyInverseAffineTransform and the
+                            // app aborts (a user's M1, macOS 26.4.1). Held
+                            // at the unzoomed size, where onEnded settles it
+                            // anyway.
+                            zoomPan.live = max(value, 1 / finalZoom)
+                        }
+                        .onEnded { value in
+                            finalZoom = min(max(finalZoom * value, 1.0), 3.5)
+                            zoomPan.live = 1.0
+                            zoomPan.offset = clampedPan(zoomPan.offset, in: geo.size)
+                            zoomPan.start = zoomPan.offset
+                        }
+                )
+                #endif
+                #if os(iOS)
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 4)
+                        .onChanged { value in
+                            let proposed = CGSize(
+                                width: zoomPan.start.width + value.translation.width,
+                                height: zoomPan.start.height + value.translation.height
+                            )
+                            zoomPan.offset = clampedPan(proposed, in: geo.size)
+                        }
+                        // Coasts to where the flick was heading, as the scroll
+                        // view does vertically; stopping dead under the finger
+                        // made a sideways flick feel stuck next to it.
+                        .onEnded { value in
+                            let target = clampedPan(CGSize(
+                                width: zoomPan.start.width + value.predictedEndTranslation.width,
+                                height: zoomPan.start.height + value.predictedEndTranslation.height
+                            ), in: geo.size)
+                            withAnimation(.smooth(duration: 0.45)) { zoomPan.offset = target }
+                            zoomPan.start = target
+                        },
+                    including: zoomOwnsDrag ? .all : .subviews
+                )
+                #endif
                 // `initial: true` warms the window for the page the reader
                 // opens on; a plan keyed on the fit re-warms after a resize or
                 // mode switch, since the cache is keyed on the fit too.
@@ -595,6 +667,25 @@ public struct MangaReaderView: View {
         // past -- which is exactly the moment the bars stop being wanted.
         .onChange(of: currentPageIndex) { _, _ in
             if showControls { withAnimation(.smooth) { showControls = false } }
+            // A new page opens whole; in webtoon the index moves while the
+            // zoomed column is being read, so the zoom stays.
+            if readingMode != .webtoon { resetZoom() }
+        }
+        // Back from another app the webtoon column could sit pages away from
+        // where it was left; the page at the top edge is put back.
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .background:
+                backgroundPage = currentPageIndex
+            case .active:
+                guard let page = backgroundPage else { return }
+                backgroundPage = nil
+                if readingMode == .webtoon, webtoonPosition.viewID(type: Int.self) != page {
+                    webtoonPosition.scrollTo(id: page, anchor: .top)
+                }
+            default:
+                break
+            }
         }
         .focusable()
         .focused($isFocused)
@@ -631,11 +722,15 @@ public struct MangaReaderView: View {
             syncToast = false
             chapterSynced = false
             didAutoAdvance = false
+            webtoonPosition = ScrollPosition(id: 0, anchor: .top)
+            resetZoom()
             noteReadingPosition(0)
         }
         .onChange(of: readingMode) { _, mode in
             ReaderPreferences.setMode(mode, catalogId: catalogId)
             if mode != .webtoon { lastPagedMode = mode }
+            resetZoom()
+            if mode == .webtoon { webtoonPosition = ScrollPosition(id: currentPageIndex, anchor: .top) }
             updateSwipeMonitor()
         }
         .onChange(of: pageGaps) { _, gaps in
@@ -716,20 +811,19 @@ public struct MangaReaderView: View {
 
     // MARK: - Webtoon (Continuous Vertical) View
     private func webtoonView(fit: ImageFit) -> some View {
-        ScrollViewReader { proxy in
-            webtoonColumn(fit: fit)
-                // A chapter turn keeps this view (see `onChange(of: pageURLs)`),
-                // so without a fresh scroll view per chapter the next one
-                // opened at the old scroll offset -- its last pages -- and
-                // the rows, keyed by offset, went on drawing the previous
-                // chapter's panels until each new page finished decoding.
-                .id(pageURLs)
-                .onChange(of: webtoonJump) { _, page in
-                    guard let page else { return }
-                    proxy.scrollTo(page, anchor: .top)
-                    webtoonJump = nil
-                }
-        }
+        webtoonColumn(fit: fit)
+            .scrollPosition($webtoonPosition, anchor: .top)
+            // A chapter turn keeps this view (see `onChange(of: pageURLs)`),
+            // so without a fresh scroll view per chapter the next one
+            // opened at the old scroll offset -- its last pages -- and
+            // the rows, keyed by offset, went on drawing the previous
+            // chapter's panels until each new page finished decoding.
+            .id(pageURLs)
+            .onChange(of: webtoonPosition) { _, position in
+                guard let page = position.viewID(type: Int.self), page != currentPageIndex else { return }
+                currentPageIndex = page
+                onPageChanged(page)
+            }
     }
 
     private func webtoonColumn(fit: ImageFit) -> some View {
@@ -761,11 +855,10 @@ public struct MangaReaderView: View {
                     .onTapGesture {
                         withAnimation(.smooth) { showControls.toggle() }
                     }
-                    .onAppear {
-                        currentPageIndex = index
-                        onPageChanged(index)
-                        noteReadingPosition(index)
-                    }
+                    // The preload and the finish only, which want "this page
+                    // came on screen"; which page is being read comes from
+                    // `webtoonPosition`.
+                    .onAppear { noteReadingPosition(index) }
                 }
                 if !pageURLs.isEmpty {
                     chapterEnd
@@ -784,6 +877,8 @@ public struct MangaReaderView: View {
                         }
                 }
             }
+            // What `webtoonPosition` reads its page rows from.
+            .scrollTargetLayout()
             .frame(maxWidth: Self.webtoonMaxWidth)
         }
     }
@@ -1139,7 +1234,7 @@ public struct MangaReaderView: View {
         guard target != currentPageIndex else { return }
         lastTurnWasForward = target > currentPageIndex
         withAnimation(pageAnimation) { currentPageIndex = target }
-        if readingMode == .webtoon { webtoonJump = target }
+        if readingMode == .webtoon { webtoonPosition.scrollTo(id: target, anchor: .top) }
         onPageChanged(target)
         noteReadingPosition(target)
     }
@@ -1308,6 +1403,28 @@ private struct ReaderPageImage<Placeholder: View, Failure: View>: View {
                 phase = .failed
             }
         }
+    }
+}
+
+// MARK: - Zoom and pan
+
+@Observable
+@MainActor
+final class ZoomPan {
+    var live: CGFloat = 1
+    var offset: CGSize = .zero
+    var start: CGSize = .zero
+}
+
+/// The one reader of `ZoomPan`'s per-frame values; see `zoomPan`.
+private struct ZoomPanTransform: ViewModifier {
+    let state: ZoomPan
+    let finalZoom: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(state.live * finalZoom)
+            .offset(state.offset)
     }
 }
 

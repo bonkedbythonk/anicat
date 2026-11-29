@@ -848,6 +848,12 @@ extension AppModel {
     /// chapters and knows nothing about a page inside one.
     public func recordReadingPage(chapterId: String, page: Int, pageCount: Int) {
         noteReadingActivity()
+        // A reader view built again over the same session (the phone coming
+        // back from another app) seeds its page from here; left at the page
+        // the chapter opened on, it jumped back there.
+        if activeReadingSession?.chapterId == chapterId, activeReadingSession?.startPage != page {
+            activeReadingSession?.startPage = page
+        }
         guard let engine, let session = activeReadingSession,
               let anilistId = session.anilistId else { return }
         let number = session.chapters.first { $0.id == chapterId }?.number ?? ""

@@ -42,6 +42,10 @@ struct TVPlayerView: View {
     /// Release picked from the options panel: its sheet opens once the
     /// options sheet has gone, since tvOS will not stack the two.
     @State private var releasesAfterOptions = false
+    @State private var confirmingLeave = false
+    /// Whether the episode was playing when Back asked to leave, so Keep
+    /// watching only resumes what the question paused.
+    @State private var playingBeforeLeave = false
     // Same keys as the phone's menu, so a speed or size picked on one
     // device's player is the one the other starts at.
     @AppStorage("anicat_playback_speed") private var storedSpeed: Double = 1.0
@@ -195,8 +199,20 @@ struct TVPlayerView: View {
                 // on its way left the episode instead.
                 PlayerLog.write("[remote] Back just after the bar hid, ignored")
             } else {
-                onClose()
+                // Asked, not done: each Back press peels one layer off,
+                // and a viewer pressing it repeatedly to clear the screen
+                // ran out of layers and fell out of the episode. Back on the
+                // question is Keep watching, so repeated presses stay put.
+                playingBeforeLeave = controller.isPlaying
+                controller.pause()
+                confirmingLeave = true
             }
+        }
+        .alert("Leave the episode?", isPresented: $confirmingLeave) {
+            Button("Keep watching", role: .cancel) {
+                if playingBeforeLeave { controller.play() }
+            }
+            Button("Leave", role: .destructive) { onClose() }
         }
         .sheet(isPresented: $showReleases) { releaseSheet }
         .sheet(isPresented: $showOptions, onDismiss: {

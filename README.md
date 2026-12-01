@@ -19,9 +19,12 @@
 
 - Search a show, press play. No sites, no mirrors, no waiting for a download.
 - Progress syncs to [AniList](https://anilist.co) on its own.
-- Skip openings and endings, auto-play the next episode, optional upscaling.
-- Manga reader (MangaDex, MangaKatana) and light novel reader.
+- Skip openings and endings, auto-play the next episode and the next season.
+- Optional upscaling, Smooth motion for camera pans, and audio normalizing.
+- Play on TV: cast to a Chromecast TV with the Mac as the remote.
+- Manga reader (MangaDex, MangaKatana, Sen Manga for Japanese) and light novel reader.
 - Films and TV too.
+- An iPhone app, built from the same code.
 
 ## Screenshots
 

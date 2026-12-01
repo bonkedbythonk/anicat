@@ -12,7 +12,7 @@ missing is any trace of what the owner actually watches.
 ## What airs this week
 
 <div align="center">
-  <img src="../assets/screenshots/schedule.webp" alt="Airing schedule by day, either everything or just your shows" width="820">
+  <img src="../assets/screenshots/schedule.webp" alt="Airing schedule for the month, by day or month, everything or just your shows" width="820">
 </div>
 
 ## Your lists
@@ -40,5 +40,5 @@ missing is any trace of what the owner actually watches.
   <br><br>
   <img src="../assets/screenshots/shortcuts.webp" alt="The keyboard shortcuts cheat sheet, on ? anywhere in the app" width="820">
   <br><br>
-  <img src="../assets/screenshots/settings.webp" alt="Settings: skins, playback, sharing, accounts" width="820">
+  <img src="../assets/screenshots/settings.webp" alt="The Settings window: skins, playback, reading, account, sharing" width="820">
 </div>

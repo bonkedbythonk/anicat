@@ -251,6 +251,12 @@ extension AppModel {
                 selectedDiscussions = cached.discussions
                 selectedMediaDetails = cached.details
             }
+            // The fresh-snapshot path below returns before the fetch that
+            // otherwise reads which chapters are on disk: reopening a title
+            // within the freshness window showed none of its three
+            // downloaded chapters as "Downloaded".
+            chapterOfflineStates = [:]
+            loadOfflineChapters()
         } else if !alreadyShowing {
             // Optimistic immediate transition: render provisional details and skeletons in 0ms!
             let provisionalTitle = title ?? knownTitles[id] ?? "Loading..."

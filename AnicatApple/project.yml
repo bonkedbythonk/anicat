@@ -55,7 +55,7 @@ targets:
       path: Generated/Info.plist
       properties:
         CFBundleDisplayName: Anicat
-        CFBundleShortVersionString: 1.1.0
+        CFBundleShortVersionString: 1.2.0
         CFBundleVersion: "1"
         # Playback must survive the screen locking or the app leaving the
         # foreground; without this the audio session is torn down the moment
@@ -195,7 +195,7 @@ targets:
       path: Generated/Info-tvOS.plist
       properties:
         CFBundleDisplayName: Anicat
-        CFBundleShortVersionString: 1.1.0
+        CFBundleShortVersionString: 1.2.0
         CFBundleVersion: "1"
         # Playback keeps going while another app has the screen? No: a TV
         # has no pocket. What the audio background mode buys here is that
@@ -274,7 +274,7 @@ targets:
       path: Generated/WidgetInfo.plist
       properties:
         CFBundleDisplayName: Anicat
-        CFBundleShortVersionString: 1.1.0
+        CFBundleShortVersionString: 1.2.0
         CFBundleVersion: "1"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension

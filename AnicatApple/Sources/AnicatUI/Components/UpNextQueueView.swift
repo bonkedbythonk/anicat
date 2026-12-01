@@ -1,4 +1,5 @@
 import SwiftUI
+import AnicatCoreKit
 
 public struct UpNextQueueView: View {
     public struct QueueEntry: Identifiable, Sendable, Codable {
@@ -512,6 +513,35 @@ struct UpNextResume: Sendable {
     var fraction: Double {
         guard let stopSeconds, let durationSeconds, durationSeconds > 0 else { return 0 }
         return Double(stopSeconds) / Double(durationSeconds)
+    }
+
+    /// The still, the episode title and the position for each title's next
+    /// episode: the first two from the detail snapshot, the last from the
+    /// watch registry. Disk reads and a synchronous FFI call per title, which
+    /// is why this runs detached and never from `body`. Read by the Mac's Up
+    /// next page and the TV's episode row; the phone keeps its own copy.
+    nonisolated static func lookUp(_ entries: [UpNextQueueView.QueueEntry], engine: AnicatEngine?) -> [Int64: UpNextResume] {
+        var found: [Int64: UpNextResume] = [:]
+        for entry in entries {
+            let episode = DetailCache.peekEpisode(id: entry.id, number: entry.nextEpisodeOrChapter)
+            var stop: Int?
+            var duration: Int?
+            if let progress = try? engine?.getProgress(catalog: .anilist, catalogId: entry.id, episodeNumber: Int64(entry.nextEpisodeOrChapter)),
+               progress.stopTime > 0, progress.duration > 0,
+               // Past 85% the episode is recorded watched and replays from
+               // the start (`resolveAndPlay`), so there is nothing to resume.
+               Double(progress.stopTime) / Double(progress.duration) < 0.85 {
+                stop = Int(progress.stopTime)
+                duration = Int(progress.duration)
+            }
+            found[entry.id] = UpNextResume(
+                still: episode?.thumbnailURL,
+                episodeTitle: episode?.title,
+                stopSeconds: stop,
+                durationSeconds: duration
+            )
+        }
+        return found
     }
 }
 

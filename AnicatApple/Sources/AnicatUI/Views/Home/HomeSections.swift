@@ -185,7 +185,7 @@ struct HomeSectionView: View {
             let entries = model.upNextItems.filter { $0.unit == "EP" }
             let engine = model.engine
             resume = await Task.detached(priority: .utility) {
-                Self.lookUp(entries, engine: engine)
+                UpNextResume.lookUp(entries, engine: engine)
             }.value
         }
     }
@@ -225,35 +225,6 @@ struct HomeSectionView: View {
                 morphThumbnailURL: picture
             )
         }
-    }
-
-    /// The still, the episode title and the position for each title's next
-    /// episode: the first two from the detail snapshot, the last from the
-    /// watch registry. Disk reads and a synchronous FFI call per title, which
-    /// is why this runs detached and never from `body`. Same reads as the
-    /// phone's Up Next tab.
-    nonisolated private static func lookUp(_ entries: [UpNextQueueView.QueueEntry], engine: AnicatEngine?) -> [Int64: UpNextResume] {
-        var found: [Int64: UpNextResume] = [:]
-        for entry in entries {
-            let episode = DetailCache.peekEpisode(id: entry.id, number: entry.nextEpisodeOrChapter)
-            var stop: Int?
-            var duration: Int?
-            if let progress = try? engine?.getProgress(catalog: .anilist, catalogId: entry.id, episodeNumber: Int64(entry.nextEpisodeOrChapter)),
-               progress.stopTime > 0, progress.duration > 0,
-               // Past 85% the episode is recorded watched and replays from
-               // the start (`resolveAndPlay`), so there is nothing to resume.
-               Double(progress.stopTime) / Double(progress.duration) < 0.85 {
-                stop = Int(progress.stopTime)
-                duration = Int(progress.duration)
-            }
-            found[entry.id] = UpNextResume(
-                still: episode?.thumbnailURL,
-                episodeTitle: episode?.title,
-                stopSeconds: stop,
-                durationSeconds: duration
-            )
-        }
-        return found
     }
 
     private func headerAction(_ title: String, action: @escaping () -> Void) -> some View {

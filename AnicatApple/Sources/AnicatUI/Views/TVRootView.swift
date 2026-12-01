@@ -253,6 +253,10 @@ enum TVMetrics {
     static let posterHeight: CGFloat = 330
     static let thumbWidth: CGFloat = 320
     static let thumbHeight: CGFloat = 180
+    /// The episode row's cards: half again a detail-page thumb, so the next
+    /// episode reads as the thing to press from across the room.
+    static let queueWidth: CGFloat = 480
+    static let queueHeight: CGFloat = 270
     static let gutter: CGFloat = 80
     static let shelfSpacing: CGFloat = 40
     static let rowSpacing: CGFloat = 56
@@ -371,10 +375,19 @@ private struct UpNextTab: View {
     /// What focus last rested on below the hero; nil puts the hero's own
     /// picture back.
     @State private var focusedBackdrop: TVBackdropSource?
-    /// Banners fetched for the hero's title. The queue only knows a banner
-    /// for a title this TV has opened before, so on a fresh install every
-    /// hero was a blurred cover.
-    @State private var heroBanners: [Int64: URL] = [:]
+    /// Banner and synopsis per hero slide. The queue only knows a banner for
+    /// a title this TV has opened before, so on a fresh install every hero
+    /// was a blurred cover; and nothing on the shelves carries a synopsis.
+    @State private var slideInfo: [Int64: SlideInfo] = [:]
+    @State private var slideIndex = 0
+    @State private var heroFocused = false
+    /// Each queue title's next-episode still and time left; nil until read.
+    @State private var resume: [Int64: UpNextResume]?
+
+    private struct SlideInfo {
+        var banner: URL?
+        var synopsis: String?
+    }
 
     var body: some View {
         NavigationStack {
@@ -394,7 +407,18 @@ private struct UpNextTab: View {
                 .scrollClipDisabled()
             }
             .modifier(DetailPush(model: model, isPresented: $showDetail))
-            .task(id: hero?.id) { await fetchHeroBanner() }
+            .task(id: hero?.id) { await fetchSlideInfo() }
+            .task(id: "\(heroFocused)|\(slides.count)") { await rotate() }
+            // Keyed on the episode, and on what is playing: finishing one
+            // moves the title to the next episode, and closing the player
+            // has to drop the time left the card showed before it opened.
+            .task(id: "\(model.upNextItems.map { "\($0.id):\($0.nextEpisodeOrChapter)" })|\(model.currentPlaybackCatalogId ?? 0):\(model.currentPlaybackEpisode ?? 0)") {
+                let entries = model.upNextItems.filter { $0.unit == "EP" }
+                let engine = model.engine
+                resume = await Task.detached(priority: .utility) {
+                    UpNextResume.lookUp(entries, engine: engine)
+                }.value
+            }
         }
     }
 
@@ -402,23 +426,47 @@ private struct UpNextTab: View {
 
     private var heroBackdrop: TVBackdropSource? {
         guard let hero else { return nil }
-        return TVBackdropSource(banner: hero.banner ?? heroBanners[hero.id], cover: hero.cover)
+        return TVBackdropSource(banner: hero.banner ?? slideInfo[hero.id]?.banner, cover: hero.cover)
     }
 
-    private func fetchHeroBanner() async {
-        guard let hero, hero.banner == nil, heroBanners[hero.id] == nil else { return }
-        if let cached = DetailCache.peekBanner(id: hero.id, isManga: false) {
-            heroBanners[hero.id] = cached
-            return
+    /// The shown slide and the next, so a step lands on a slide that already
+    /// has its picture. Not every slide at once: AniList's degraded window
+    /// is 30 requests a minute, and five detail fetches per launch spent a
+    /// sixth of it on titles nobody may page to. A failed fetch is not
+    /// retried until the next launch.
+    private func fetchSlideInfo() async {
+        guard let engine = model.engine, !slides.isEmpty else { return }
+        let ids = [slideIndex, slideIndex + 1].map { slides[$0 % slides.count].id }
+        for id in ids where slideInfo[id] == nil {
+            // The cached banner paints at once; the fetch adds the synopsis.
+            var info = SlideInfo(banner: DetailCache.peekBanner(id: id, isManga: false))
+            slideInfo[id] = info
+            guard let detail = try? await engine.mediaDetail(catalogId: id, isManga: false) else { continue }
+            info.banner = detail.bannerImage.flatMap(URL.init(string:)) ?? info.banner
+            info.synopsis = detail.synopsis
+            slideInfo[id] = info
         }
-        guard let engine = model.engine,
-              let detail = try? await engine.mediaDetail(catalogId: hero.id, isManga: false),
-              let banner = detail.bannerImage.flatMap(URL.init(string:)) else { return }
-        heroBanners[hero.id] = banner
     }
 
-    /// The title the hero offers: the first queue entry with an episode to
-    /// play, else, signed out or caught up, the top of Trending.
+    /// Turns the carousel every eight seconds while no hero button has
+    /// focus. Under Reduce Motion it only moves when the viewer steps it.
+    private func rotate() async {
+        guard !heroFocused, slides.count > 1, !MotionPolicy.reduce else { return }
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(8))
+            guard !Task.isCancelled else { return }
+            step(1)
+        }
+    }
+
+    private func step(_ delta: Int) {
+        guard !slides.isEmpty else { return }
+        withAnimation(.sumi(.page)) {
+            slideIndex = (slideIndex + delta + slides.count) % slides.count
+        }
+    }
+
+    /// One slide of the hero.
     private struct Hero {
         let id: Int64
         let banner: URL?
@@ -431,8 +479,11 @@ private struct UpNextTab: View {
         let details: () -> Void
     }
 
-    private var hero: Hero? {
-        if let entry = model.upNextItems.first(where: { $0.unit == "EP" && !$0.isAwaitingEpisode }) {
+    /// Up to five: queue entries with an episode to play, then the top of
+    /// Trending to fill the rest (all of it when signed out or caught up).
+    private var slides: [Hero] {
+        let queue = model.upNextItems.filter { $0.unit == "EP" && !$0.isAwaitingEpisode }.prefix(5)
+        var heroes = queue.map { entry in
             var meta = entry.countLabel
             if let ago = entry.watchedTimeAgo { meta += " \u{00B7} \(ago)" }
             return Hero(
@@ -442,7 +493,10 @@ private struct UpNextTab: View {
                 eyebrow: "Continue watching",
                 title: entry.title,
                 meta: meta,
-                primaryLabel: entry.progressPercent > 0 ? "Resume" : "Play episode \(entry.nextEpisodeOrChapter)",
+                // `progressPercent` is episodes watched over the season, not
+                // the place inside this one: it said Resume on an episode
+                // never started.
+                primaryLabel: "\(resume?[entry.id]?.secondsLeft != nil ? "Resume" : "Play") Ep \(entry.nextEpisodeOrChapter)",
                 play: {
                     playFromShelf(
                         model: model,
@@ -455,22 +509,28 @@ private struct UpNextTab: View {
                 details: { open(entry.id, entry.title, entry.thumbnailURL, false) }
             )
         }
-        if let item = model.trendingItems.first(where: { !$0.isManga }) {
-            return Hero(
+        let queued = Set(heroes.map(\.id))
+        for item in model.trendingItems where heroes.count < 5 && !item.isManga && !queued.contains(item.id) {
+            heroes.append(Hero(
                 id: item.id,
                 banner: nil,
                 cover: item.coverImageURL,
                 eyebrow: "Trending",
                 title: item.title,
                 meta: TVPosterCard.meta(for: item) ?? "",
-                primaryLabel: "Play episode 1",
+                primaryLabel: "Play Ep 1",
                 play: {
                     playFromShelf(model: model, catalogId: item.id, episode: 1, title: item.title, coverURL: item.coverImageURL)
                 },
                 details: { open(item) }
-            )
+            ))
         }
-        return nil
+        return heroes
+    }
+
+    private var hero: Hero? {
+        let slides = slides
+        return slides.isEmpty ? nil : slides[slideIndex % slides.count]
     }
 
     @ViewBuilder
@@ -480,10 +540,15 @@ private struct UpNextTab: View {
                 eyebrow: hero.eyebrow,
                 title: hero.title,
                 meta: hero.meta,
+                synopsis: slideInfo[hero.id]?.synopsis,
                 primaryLabel: hero.primaryLabel,
+                slideIndex: slideIndex % max(slides.count, 1),
+                slideCount: slides.count,
                 primary: hero.play,
                 details: hero.details,
-                onFocus: { focusedBackdrop = nil }
+                onStep: step,
+                onFocus: { focusedBackdrop = nil },
+                isFocused: $heroFocused
             )
             .frame(maxWidth: .infinity, alignment: .leading)
             // Top left, over the side of the backdrop the gradient darkens:
@@ -497,15 +562,12 @@ private struct UpNextTab: View {
         }
 
         if !model.upNextItems.isEmpty {
-            ContinueWatchingShelf(model: model, onOpen: open, onFocus: focusQueueEntry)
+            EpisodeQueueShelf(model: model, resume: resume ?? [:], onOpen: open, onFocus: focusQueueEntry)
         }
 
-        let newEpisodes = model.upNextItems.filter(\.hasNewEpisode)
-        if !newEpisodes.isEmpty {
-            NewEpisodesShelf(entries: newEpisodes, onOpen: { entry in
-                open(entry.id, entry.title, entry.thumbnailURL, entry.unit == "CH")
-            }, onFocus: focusQueueEntry)
-        }
+        AiringWeekShelf(items: model.scheduleItems, onOpen: { item in
+            open(item.id, item.title, item.coverImageURL, false)
+        })
 
         TVPosterShelf(title: "Because You Watched", items: model.becauseYouWatched, onOpen: open, onFocus: focusItem)
         TVPosterShelf(title: "This Season", items: model.seasonalItems, onOpen: open, onFocus: focusItem)
@@ -580,66 +642,23 @@ enum TVCinema {
     }
 }
 
-/// The row a viewer lands on: the episode they are in the middle of, played
+/// The row under the hero: each title's next episode as a wide card, played
 /// with one press. Chapters open the detail page instead, since there is no
-/// reader on the TV.
-private struct ContinueWatchingShelf: View {
+/// reader on the TV. The title and episode sit under the card, not on it:
+/// text inside a `.card` button blurs at the edges of the focus tilt.
+private struct EpisodeQueueShelf: View {
     @Bindable var model: AppModel
+    let resume: [Int64: UpNextResume]
     let onOpen: (Int64, String, URL?, Bool) -> Void
     let onFocus: (UpNextQueueView.QueueEntry) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            TVSectionHeader("Continue Watching")
+            TVSectionHeader("Your next episodes")
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: TVMetrics.shelfSpacing) {
                     ForEach(model.upNextItems) { entry in
-                        VStack(alignment: .leading, spacing: TVMetrics.cardTitleGap) {
-                            Button {
-                                if entry.unit == "CH" {
-                                    onOpen(entry.id, entry.title, entry.thumbnailURL, true)
-                                } else {
-                                    playFromShelf(
-                                        model: model,
-                                        catalogId: entry.id,
-                                        episode: entry.nextEpisodeOrChapter,
-                                        title: entry.title,
-                                        coverURL: entry.thumbnailURL
-                                    )
-                                }
-                            } label: {
-                                ZStack(alignment: .bottom) {
-                                    CachedAsyncImage(url: entry.thumbnailURL, maxPixelSize: 800) { image in
-                                        image.resizable().aspectRatio(contentMode: .fill)
-                                    } placeholder: {
-                                        TVMetrics.placeholder
-                                    }
-                                    .frame(width: TVMetrics.thumbWidth, height: TVMetrics.thumbHeight)
-                                    .clipped()
-
-                                    GeometryReader { geo in
-                                        Rectangle()
-                                            .fill(SumiTheme.indigo)
-                                            .frame(width: geo.size.width * entry.progressPercent / 100, height: 6)
-                                            .frame(maxHeight: .infinity, alignment: .bottom)
-                                    }
-                                    .frame(height: 6)
-                                }
-                                .frame(width: TVMetrics.thumbWidth, height: TVMetrics.thumbHeight)
-                            }
-                            .buttonStyle(.card)
-                            .tvOnFocus { onFocus(entry) }
-
-                            Text(entry.title)
-                                .font(.sumiHeading(size: 24, weight: .medium))
-                                .foregroundStyle(SumiTheme.foreground)
-                                .lineLimit(1)
-                            Text("\(entry.unit.capitalized) \(entry.nextEpisodeOrChapter) · \(Int(100 - entry.progressPercent))% left")
-                                .font(.system(size: 18)).monospacedDigit()
-                                .foregroundStyle(SumiTheme.muted)
-                                .lineLimit(1)
-                        }
-                        .frame(width: TVMetrics.thumbWidth, alignment: .leading)
+                        card(entry, resume: resume[entry.id])
                     }
                 }
                 .padding(.horizontal, TVMetrics.gutter)
@@ -651,49 +670,153 @@ private struct ContinueWatchingShelf: View {
         }
         .focusSection()
     }
-}
 
-private struct NewEpisodesShelf: View {
-    let entries: [UpNextQueueView.QueueEntry]
-    let onOpen: (UpNextQueueView.QueueEntry) -> Void
-    let onFocus: (UpNextQueueView.QueueEntry) -> Void
+    private func card(_ entry: UpNextQueueView.QueueEntry, resume: UpNextResume?) -> some View {
+        VStack(alignment: .leading, spacing: TVMetrics.cardTitleGap) {
+            Button {
+                if entry.unit == "CH" {
+                    onOpen(entry.id, entry.title, entry.thumbnailURL, true)
+                } else {
+                    playFromShelf(
+                        model: model,
+                        catalogId: entry.id,
+                        episode: entry.nextEpisodeOrChapter,
+                        title: entry.title,
+                        coverURL: entry.thumbnailURL
+                    )
+                }
+            } label: {
+                ZStack(alignment: .bottomLeading) {
+                    // The episode's own still when this TV has its page
+                    // cached, then the show's banner, then the cover.
+                    CachedAsyncImage(url: resume?.still ?? entry.bannerURL ?? entry.thumbnailURL, maxPixelSize: 960) { image in
+                        image.resizable().aspectRatio(contentMode: .fill)
+                    } placeholder: {
+                        TVMetrics.placeholder
+                    }
+                    .frame(width: TVMetrics.queueWidth, height: TVMetrics.queueHeight)
+                    .clipped()
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            TVSectionHeader("New Episodes")
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: TVMetrics.shelfSpacing) {
-                    ForEach(entries) { entry in
-                        VStack(alignment: .leading, spacing: TVMetrics.cardTitleGap) {
-                            Button { onOpen(entry) } label: {
-                                CachedAsyncImage(url: entry.thumbnailURL, maxPixelSize: 600) { image in
-                                    image.resizable().aspectRatio(contentMode: .fill)
-                                } placeholder: {
-                                    TVMetrics.placeholder
-                                }
-                                .frame(width: TVMetrics.posterWidth, height: TVMetrics.posterHeight)
-                                .clipped()
-                            }
-                            .buttonStyle(.card)
-                            .tvOnFocus { onFocus(entry) }
-
-                            Text(entry.title)
-                                .font(.system(size: 22))
-                                .foregroundStyle(SumiTheme.foreground)
-                                .lineLimit(2, reservesSpace: true)
-                            Text("\(entry.unit.capitalized) \(entry.nextEpisodeOrChapter) out")
-                                .font(.system(size: 18)).monospacedDigit()
-                                .foregroundStyle(SumiTheme.indigo)
-                        }
-                        .frame(width: TVMetrics.posterWidth, alignment: .leading)
+                    // The episode's own position only. `progressPercent` is
+                    // the season's, which drew a bar on episodes not started.
+                    let fraction = resume?.fraction ?? 0
+                    if fraction > 0 {
+                        Rectangle()
+                            .fill(SumiTheme.indigo)
+                            .frame(width: TVMetrics.queueWidth * fraction, height: 6)
                     }
                 }
-                .padding(.horizontal, TVMetrics.gutter)
-                .padding(.vertical, 30)
+                .frame(width: TVMetrics.queueWidth, height: TVMetrics.queueHeight)
             }
-            .scrollClipDisabled()
+            .buttonStyle(.card)
+            .tvOnFocus { onFocus(entry) }
+            .accessibilityLabel(entry.title)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(entry.title)
+                    .font(.sumiHeading(size: 24, weight: .medium))
+                    .foregroundStyle(SumiTheme.foreground)
+                    .lineLimit(1)
+                meta(entry, resume: resume)
+                    .font(.system(size: 20)).monospacedDigit()
+                    .lineLimit(1)
+            }
         }
-        .focusSection()
+        .frame(width: TVMetrics.queueWidth, alignment: .leading)
+    }
+
+    /// Time left beats "out": a started episode is the thing to finish.
+    /// Rewatch rows are left out of "out" because `hasNewEpisode` is only
+    /// progress < released, which every rewatch past episode one satisfies.
+    @ViewBuilder
+    private func meta(_ entry: UpNextQueueView.QueueEntry, resume: UpNextResume?) -> some View {
+        let unit = entry.unit == "CH" ? "Ch" : entry.unit == "FILM" ? "Film" : "Ep"
+        let label = entry.unit == "FILM" ? unit : "\(unit) \(entry.nextEpisodeOrChapter)"
+        if let left = resume?.secondsLeft {
+            Text("\(label) \u{00B7} \(max(1, left / 60)) min left")
+                .foregroundStyle(SumiTheme.muted)
+        } else if entry.hasNewEpisode && entry.isRewatch != true {
+            Text("\(label) out")
+                .fontWeight(.semibold)
+                .foregroundStyle(SumiTheme.indigo)
+        } else {
+            Text(label)
+                .foregroundStyle(SumiTheme.muted)
+        }
+    }
+}
+
+/// What airs in the next seven days from the viewer's own list, soonest
+/// first. `scheduleItems` also carries Trending titles for the Mac's
+/// schedule; those are left out here, where the row is about the shows
+/// being followed.
+private struct AiringWeekShelf: View {
+    let items: [ScheduleView.ScheduleItem]
+    let onOpen: (ScheduleView.ScheduleItem) -> Void
+
+    private var week: [ScheduleView.ScheduleItem] {
+        let now = Date().timeIntervalSince1970
+        return items
+            .filter { $0.isWatching && Double($0.airingAt) >= now && Double($0.airingAt) < now + 7 * 86_400 }
+            .sorted { $0.airingAt < $1.airingAt }
+    }
+
+    var body: some View {
+        let week = week
+        if !week.isEmpty {
+            VStack(alignment: .leading, spacing: 18) {
+                TVSectionHeader("Airing this week")
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: TVMetrics.shelfSpacing) {
+                        ForEach(week) { item in
+                            card(item)
+                        }
+                    }
+                    .padding(.horizontal, TVMetrics.gutter)
+                    .padding(.vertical, 30)
+                }
+                .scrollClipDisabled()
+            }
+            .focusSection()
+        }
+    }
+
+    private func card(_ item: ScheduleView.ScheduleItem) -> some View {
+        VStack(alignment: .leading, spacing: TVMetrics.cardTitleGap) {
+            Button { onOpen(item) } label: {
+                CachedAsyncImage(url: item.coverImageURL, maxPixelSize: 600) { image in
+                    image.resizable().aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    TVMetrics.placeholder
+                }
+                .frame(width: TVMetrics.posterWidth, height: TVMetrics.posterHeight)
+                .clipped()
+            }
+            .buttonStyle(.card)
+            .accessibilityLabel(item.title)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.title)
+                    .font(.system(size: 22))
+                    .foregroundStyle(SumiTheme.foreground)
+                    .lineLimit(1)
+                Text("\(Self.day(item.airingAt)) \(item.airingTimeText) \u{00B7} Ep \(item.episodeNumber)")
+                    .font(.system(size: 18)).monospacedDigit()
+                    .foregroundStyle(SumiTheme.muted)
+                    .lineLimit(1)
+            }
+        }
+        .frame(width: TVMetrics.posterWidth, alignment: .leading)
+    }
+
+    /// "Today", "Tomorrow", then the short weekday: the row never reaches
+    /// past a week, so a date would only add digits.
+    private static func day(_ airingAt: Int64) -> String {
+        let date = Date(timeIntervalSince1970: Double(airingAt))
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return "Today" }
+        if calendar.isDateInTomorrow(date) { return "Tomorrow" }
+        return date.formatted(.dateTime.weekday(.abbreviated))
     }
 }
 

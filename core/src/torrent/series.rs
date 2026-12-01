@@ -34,6 +34,13 @@ pub struct EpisodeCriteria {
     /// highest-seeded result for a given episode is frequently a MeGusta HEVC
     /// encode the browser cannot play.
     pub browser_client: bool,
+    /// The year TMDB says the show first aired. Two shows can share a title
+    /// outright: "Dark Matter" is a 2015 Syfy series and a 2024 Apple one,
+    /// and the 2024 releases are all named `Dark.Matter.2024.SxxEyy` and
+    /// outseed the 2015 ones tenfold, so without the year every episode of
+    /// the 2015 show played the 2024 one -- every alternative in the picker
+    /// too.
+    pub year: Option<i32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -65,6 +72,12 @@ struct KnabenResponse {
 /// entirely. "Breaking Bad" pulls back "The Bad Guys Breaking In" from a plain
 /// word-containment check.
 fn title_matches(title_norm: &str, name_norm: &str) -> bool {
+    after_title(title_norm, name_norm).is_some()
+}
+
+/// What follows the series title in a release name, or `None` when the name
+/// does not open with the title.
+fn after_title(title_norm: &str, name_norm: &str) -> Option<String> {
     let strip_article = |s: &str| -> String {
         for article in ["the ", "a ", "an "] {
             if let Some(rest) = s.strip_prefix(article) {
@@ -76,12 +89,43 @@ fn title_matches(title_norm: &str, name_norm: &str) -> bool {
     let title = strip_article(title_norm);
     let name = strip_article(name_norm);
     if title.is_empty() {
-        return false;
+        return None;
     }
-    let Some(rest) = name.strip_prefix(&title) else {
-        return false;
-    };
-    rest.is_empty() || rest.starts_with(' ')
+    let rest = name.strip_prefix(&title)?;
+    (rest.is_empty() || rest.starts_with(' ')).then(|| rest.trim_start().to_string())
+}
+
+/// The year a release puts straight after the series title.
+///
+/// Scene naming disambiguates a reused title exactly there
+/// (`Dark.Matter.2024.S01E01`, `Dark Matter (2015) Season 1`). Only that
+/// slot is read: an episode title further on can hold any number.
+fn stated_year(title_norm: &str, name_norm: &str) -> Option<i32> {
+    let rest = after_title(title_norm, name_norm)?;
+    let first = rest.split(' ').next()?;
+    if first.len() != 4 {
+        return None;
+    }
+    let n: i32 = first.parse().ok()?;
+    ((1900..=2100).contains(&n)).then_some(n)
+}
+
+/// True when the name states a year and it is not the show's. A name with no
+/// year says nothing either way: the older of two same-named shows is
+/// usually released without one.
+fn contradicts_year(title_norm: &str, name_norm: &str, year: Option<i32>) -> bool {
+    match (year, stated_year(title_norm, name_norm)) {
+        (Some(want), Some(found)) => want != found,
+        _ => false,
+    }
+}
+
+/// Whether a remembered release belongs to another show of the same name.
+/// The remembered path plays a stored name without scoring it, so a winner
+/// stored before the year was checked would otherwise replay forever.
+pub fn remembered_is_other_show(name: &str, titles: &[String], criteria: EpisodeCriteria) -> bool {
+    let name_norm = normalize(name);
+    titles.iter().any(|t| contradicts_year(&normalize(t), &name_norm, criteria.year))
 }
 
 /// Whether a name carries this exact season and episode.
@@ -135,6 +179,9 @@ fn score_episode(name: &str, title_norm: &str, criteria: EpisodeCriteria) -> Opt
     if !title_matches(title_norm, &name_norm) || foreign_audio_release(&name_norm, title_norm) {
         return None;
     }
+    if contradicts_year(title_norm, &name_norm, criteria.year) {
+        return None;
+    }
 
     let exact = names_this_episode(&name_norm, criteria.season, criteria.episode);
     let pack = !exact && names_this_season_pack(&name_norm, criteria.season);
@@ -147,6 +194,13 @@ fn score_episode(name: &str, title_norm: &str, criteria: EpisodeCriteria) -> Opt
     }
 
     let mut score = if exact { 200 } else { 60 };
+
+    // Worth more than any quality tier, as in the film scorer: a name with no
+    // year may still be the other show (`Dark.Matter.S02E03-04...ATVP` is the
+    // 2024 one), while one stating the right year cannot be.
+    if criteria.year.is_some() && stated_year(title_norm, &name_norm) == criteria.year {
+        score += 150;
+    }
 
     if name_norm.contains("1080") {
         score += 100;
@@ -280,11 +334,16 @@ pub async fn find_episode_candidates(
         }
 
         // Season packs only if Knaben was reached and no single episode
-        // turned up. Packs cost a much larger download for one episode, so
+        // turned up -- or none stated the show's year, which is all a
+        // year-less name can offer for the older of two same-named shows:
+        // 2015 Dark Matter S01E01 had two 1-2 seeder year-less episodes
+        // while `Dark Matter (2015) Season 1` sat at 125 seeders. Packs cost a much larger download for one episode, so
         // they are a fallback rather than a parallel source -- and not
         // retried after a network failure, for the same reason the film
         // search doesn't retry apibay.
-        if all.is_empty() && reached_server {
+        let dated = criteria.year.is_some()
+            && all.iter().any(|c| stated_year(&title_norm, &normalize(&c.name)) == criteria.year);
+        if (all.is_empty() || (criteria.year.is_some() && !dated)) && reached_server {
             let pack_query = format!("{} S{:02}", title, criteria.season);
             if let Some(hits) = query_knaben(client, &pack_query).await {
                 all.extend(collect(hits, &title_norm, criteria));
@@ -307,7 +366,45 @@ mod tests {
     use super::*;
 
     fn crit(season: u32, episode: u32) -> EpisodeCriteria {
-        EpisodeCriteria { season, episode, browser_client: false }
+        EpisodeCriteria { season, episode, browser_client: false, year: None }
+    }
+
+    fn crit_year(season: u32, episode: u32, year: i32) -> EpisodeCriteria {
+        EpisodeCriteria { year: Some(year), ..crit(season, episode) }
+    }
+
+    #[test]
+    fn a_same_named_show_from_another_year_is_rejected() {
+        let t = normalize("Dark Matter");
+        let old = crit_year(1, 1, 2015);
+        assert!(score_episode("Dark Matter 2024 S01E01 1080p WEB H264-SuccessfulCrab", &t, old).is_none());
+        assert!(score_episode("Dark.Matter.S01E01.HDTV.x264-KILLERS", &t, old).is_some());
+        assert!(score_episode("Dark Matter (2015) Season 1 S01 1080p BluRay x265", &t, old).is_some());
+        let new = crit_year(1, 1, 2024);
+        assert!(score_episode("Dark Matter (2015) Season 1 S01 1080p BluRay x265", &t, new).is_none());
+        assert!(score_episode("Dark Matter 2024 S01E01 1080p WEB H264-SuccessfulCrab", &t, new).is_some());
+    }
+
+    #[test]
+    fn the_stated_year_outranks_a_year_less_name() {
+        let t = normalize("Dark Matter");
+        let new = crit_year(1, 1, 2024);
+        let (dated, _) = score_episode("Dark.Matter.2024.S01E01.720p.WEB.x264", &t, new).unwrap();
+        let (bare, _) = score_episode("Dark.Matter.S01E01.1080p.WEB-DL.x264", &t, new).unwrap();
+        assert!(dated > bare);
+    }
+
+    #[test]
+    fn a_number_in_the_episode_title_is_not_a_year() {
+        let t = normalize("Dark Matter");
+        assert!(score_episode("Dark.Matter.S01E01.Year.2024.1080p.WEB", &t, crit_year(1, 1, 2015)).is_some());
+    }
+
+    #[test]
+    fn a_remembered_release_of_the_other_show_is_disowned() {
+        let titles = vec!["Dark Matter".to_string()];
+        assert!(remembered_is_other_show("Dark.Matter.2024.S01E01.WEB.x264-TORRENTGALAXY", &titles, crit_year(1, 1, 2015)));
+        assert!(!remembered_is_other_show("Dark.Matter.S01E01.HDTV.x264-KILLERS", &titles, crit_year(1, 1, 2015)));
     }
 
     #[test]
@@ -371,7 +468,7 @@ mod tests {
     #[test]
     fn a_browser_client_refuses_the_hevc_encode_that_usually_ranks_first() {
         let t = normalize("Silo");
-        let browser = EpisodeCriteria { season: 1, episode: 1, browser_client: true };
+        let browser = EpisodeCriteria { season: 1, episode: 1, browser_client: true, year: None };
         // The highest-seeded result for many episodes is exactly this shape.
         assert!(score_episode("Silo S01E01 1080p HEVC x265-MeGusta", &t, browser).is_none());
         assert!(score_episode("Silo S01E01 1080p WEB-DL H 264-NTb", &t, browser).is_some());
@@ -392,6 +489,23 @@ mod tests {
             "best carries neither the episode nor the season: {}",
             found[0].name
         );
+    }
+
+    /// Live. Two shows named "Dark Matter"; the 2024 one outseeds the 2015
+    /// one on every episode.
+    #[tokio::test]
+    #[ignore]
+    async fn a_real_search_keeps_to_the_show_of_the_right_year() {
+        let client = reqwest::Client::builder().user_agent("Anicat/5.0").build().unwrap();
+        let titles = ["Dark Matter".to_string()];
+        let old = find_episode_candidates(&client, &titles, crit_year(1, 1, 2015)).await;
+        assert!(!old.is_empty(), "no candidates for 2015 Dark Matter S01E01");
+        for c in &old {
+            assert!(!normalize(&c.name).contains("2024"), "2024 show offered for 2015: {}", c.name);
+        }
+        println!("2015 best: {}", old[0].name);
+        let new = find_episode_candidates(&client, &titles, crit_year(1, 1, 2024)).await;
+        assert!(normalize(&new[0].name).starts_with("dark matter 2024"), "2024 best: {}", new[0].name);
     }
 
     /// Live. The case that motivated anchoring the title match.

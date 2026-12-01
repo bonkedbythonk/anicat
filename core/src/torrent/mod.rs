@@ -1345,6 +1345,12 @@ impl TorrentManager {
                 log::warn!("[resolve] remembered release '{}' leads with another show's title, searching", rem.name);
             }
             !foreign
+        }).filter(|rem| {
+            let other = series_criteria.is_some_and(|c| series::remembered_is_other_show(&rem.name, titles, c));
+            if other {
+                log::warn!("[resolve] remembered release '{}' states another show's year, searching", rem.name);
+            }
+            !other
         });
         if let (Some(rem), None) = (remembered.as_ref(), chosen_name.as_ref()) {
             const REMEMBERED_BUDGET: std::time::Duration = std::time::Duration::from_secs(10);
@@ -5220,6 +5226,7 @@ mod tests {
                         season: 1,
                         episode: 1,
                         browser_client: false,
+                        year: None,
                     }),
                     entry: Default::default(),
                     sibling_titles: &[],

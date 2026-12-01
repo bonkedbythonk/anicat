@@ -4537,6 +4537,7 @@ impl AnicatEngine {
             push_title(&mut titles, series.name.clone());
             push_title(&mut titles, series.original_name.clone());
             season_map = series.season_map();
+            year = release_year(series.first_air_date.as_deref());
         }
         push_title(&mut titles, frontend_title);
         if titles.is_empty() {
@@ -4559,6 +4560,7 @@ impl AnicatEngine {
                 season,
                 episode: ep,
                 browser_client: false,
+                year,
             })
         } else {
             None

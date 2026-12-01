@@ -196,6 +196,12 @@ public struct RootView: View {
                             .zIndex(1)
                             .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
                             .allowsHitTesting(model.selectedMediaDetails == nil)
+                            // Hit testing does not reach accessibility: the
+                            // feed stayed in the AX tree under the open page,
+                            // and a press on the page's "Read ch. 2" button
+                            // went to the feed's "Open Cheeky Brat" at the
+                            // same spot.
+                            .accessibilityHidden(model.selectedMediaDetails != nil)
                             // The feed drops back as the page comes forward,
                             // so the two read as depth rather than as one
                             // picture replacing another. Same gate as the
@@ -1312,6 +1318,7 @@ public struct RootView: View {
                         // without this its cards keep taking clicks and
                         // hover through the page covering them.
                         .allowsHitTesting(!model.isPersonPageOpen)
+                        .accessibilityHidden(model.isPersonPageOpen)
     }
 
     /// Extracted for the same type-checking reason as `readNovelVolume`.

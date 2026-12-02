@@ -1337,6 +1337,12 @@ const SPECIAL_WORDS: &[&str] = &["sp", "special", "specials", "ova", "ovas", "oa
 /// nearly dead.
 const SD_PENALTY: i64 = 400;
 
+/// A release whose name states no resolution scores this far below the same
+/// name in 1080p: below 720p, and far enough that one naming its episode
+/// still ranks under a 1080p pack that names none. These are mostly DVD-era
+/// encodes, a last resort when nothing states HD.
+const UNSTATED_RESOLUTION_PENALTY: i64 = 2 * SD_PENALTY;
+
 /// How far a release whose name advertises a codec no browser can decode is
 /// pushed down when the stream is bound for a `<video>` element.
 ///
@@ -1491,13 +1497,31 @@ fn score_release(
     // `names_a_sibling`.
     // A spin-off or sequel carries this entry's title plus its own words, so
     // it matches for a TV entry just as it does for an extra.
-    if names_a_sibling(&name_norm, siblings.own, siblings.related)
+    // A combined pack covering this entry's season names the other seasons
+    // too, by their full titles: "[EMBER] Vampire Knight (2008) (Season 1 + 2)
+    // ... (Vampire Knight + Vampire Knight: Guilty) (Batch)" spells out
+    // "Guilty" and was dropped as season 2's release, leaving a 7-seeder
+    // release to stream season 1 over a 24-seeder one. `layout` finds this
+    // entry's files in the pack, or refuses and the next release is tried.
+    let covering_pack = !extras
+        && batch_season_range(&name_norm)
+            .is_some_and(|(first, last)| (first..=last).contains(&season_of(query_norm)));
+    if (!covering_pack && names_a_sibling(&name_norm, siblings.own, siblings.related))
         || (extras && names_an_unrelated_extra(name, siblings.own))
     {
         return None;
     }
     let hd = name_norm.contains("1080");
-    if !hd && !name_norm.contains("720") {
+    let stated_sd = name_norm.contains("720");
+    // A name stating no resolution at all is ranked below every 720p release
+    // rather than dropped: much of the SD-era back catalog is named that way
+    // ("Vampire Knight (Complete Series) [Dual Audio]", "[coldhell] Vampire
+    // Knight"), and dropping them left one thin release to play. Anything that
+    // states a resolution below 720p, or says DVD, is still rejected.
+    let unstated = !hd
+        && !stated_sd
+        && !regex_lite::Regex::new(r"\d{3,4}p\b|\d{3,4}x\d{3,4}|\bdvd(?:rip)?\b").unwrap().is_match(&name_norm);
+    if !hd && !stated_sd && !unstated {
         return None;
     }
     let stripped = strip_noise(name);
@@ -1553,7 +1577,9 @@ fn score_release(
         }
         _ => return None,
     };
-    if !hd {
+    if unstated {
+        score -= UNSTATED_RESOLUTION_PENALTY;
+    } else if !hd {
         score -= SD_PENALTY;
     }
     // A film shares its series' name and so matches it legitimately, but it
@@ -3375,6 +3401,60 @@ mod tests {
         assert!(sd + seeder_score(SEEDER_SATURATION) < hd);
         // Anything below 720p is still rejected outright.
         assert!(score_release("[Grp] Toradora - 01 ~ 25 [480p DVD]", &q, &[], &NO_SIBLINGS, crit(13, false, false)).is_none());
+    }
+
+    /// Vampire Knight (AniList 3457, 13 episodes; sibling "Vampire Knight:
+    /// Guilty") had one surviving release, a 7-seeder GHOST encode, while the
+    /// best-seeded packs were dropped: the combined packs for naming the
+    /// sibling, and the SD-era batches for stating no resolution. Names are
+    /// Nyaa's as listed on 2026-12-02 (TTGA's in full).
+    #[test]
+    fn vampire_knight_back_catalog_batches_are_candidates() {
+        let own = vec!["Vampire Knight".to_string()];
+        let related = vec!["Vampire Knight: Guilty".to_string()];
+        let siblings = SiblingTitles { own: &own, related: &related };
+        let q = normalize("Vampire Knight");
+        let score = |name: &str, allow_episodeless: bool| {
+            let criteria = ReleaseCriteria { episode_count: Some(13), aired_episodes: Some(13), ..crit(1, allow_episodeless, false) };
+            score_release(name, &q, &[], &siblings, criteria).map(|(s, _)| s)
+        };
+        let ghost = "[GHOST] Vampire Knight (BD 1080p HEVC 10bit Dual Audio AC3)";
+        let ember = "[EMBER] Vampire Knight (2008) (Season 1 + 2) [BDRip] [1080p Dual Audio HEVC 10 bits DD] (Vampire Knight + Vampire Knight: Guilty) (Batch)";
+        let ttga = "[TTGA] Vampire Knight (2008) (Season 1 + 2) [BD Remux] [1080i Dual Audio DTS-HD MA AVC] (Vampire Knight + Vampire Knight: Guilty)";
+        let unstated = [
+            "Vampire Knight (Complete Series) [Dual Audio]",
+            "[coldhell] Vampire Knight",
+            "[Exiled-Destiny] Vampire Knight [Dual Audio]",
+        ];
+        for allow in [false, true] {
+            let g = score(ghost, allow).unwrap();
+            // The combined packs score as the 1080p batches they are.
+            assert_eq!(score(ember, allow), Some(g));
+            assert_eq!(score(ttga, allow), Some(g));
+            for name in unstated {
+                let s = score(name, allow).unwrap_or_else(|| panic!("{name} rejected"));
+                // Below any 1080p or 720p release of the same shape, even
+                // with a saturated swarm against a dead one.
+                assert!(s + seeder_score(SEEDER_SATURATION) < g - SD_PENALTY, "{name}: {s}");
+            }
+            // Still rejected: an explicit sub-720p resolution, and the
+            // sibling's own releases.
+            for name in [
+                "[Erai-raws] Vampire Knight - 01 ~ 13 [480p][Multiple Subtitle]",
+                "[Exiled-Destiny] Vampire Knight Guilty [Dual Audio]",
+                "[Erai-raws] Vampire Knight Guilty - 01 ~ 13 [480p][Multiple Subtitle]",
+                "[DeadFish] Vampire Knight Guilty- Batch [DVD][480p][MP4][AAC]",
+                "[UQW] Vampire Knight꞉ Guilty [BDRip 720p HEVC-YUV420P10 FLAC]",
+            ] {
+                assert_eq!(score(name, allow), None, "{name}");
+            }
+        }
+        // The owner's case: with real seeders the 24-seeder EMBER pack now
+        // outranks the 7-seeder GHOST release that won by default.
+        assert!(score(ember, false).unwrap() + seeder_score(24) > score(ghost, false).unwrap() + seeder_score(7));
+        // A combined pack that does not cover this entry's season is still
+        // rejected.
+        assert_eq!(score("[Grp] Vampire Knight (Season 2 + 3) [1080p] (Vampire Knight: Guilty + Vampire Knight: Third)", false), None);
     }
 
     #[test]

@@ -61,6 +61,11 @@ struct TVPlayerView: View {
     @State private var seekBarHide: Task<Void, Never>?
     /// When the chrome or the seek bar last went away on its own timer.
     @State private var barGoneAt = Date.distantPast
+    /// Back put the chrome away, so its disappearance is no reason to
+    /// swallow the next Back. Stamping `barGoneAt` for it too ate the second
+    /// press: hide, nothing, then the question ("why do i have to press back
+    /// so many times").
+    @State private var chromeHiddenByBack = false
     @State private var lastSeekPress = Date.distantPast
     @State private var seekDirection: Double = 0
     @State private var seekStreak = 0
@@ -187,6 +192,7 @@ struct TVPlayerView: View {
             } else if controller.nextEpisodeCountdown.isVisible {
                 withAnimation(.smooth) { controller.cancelNextEpisodeCountdown() }
             } else if controller.areControlsVisible {
+                chromeHiddenByBack = true
                 hideControls()
             } else if seekBarVisible {
                 // The thin bar after an edge-click jump is not the chrome, so
@@ -248,7 +254,11 @@ struct TVPlayerView: View {
         // onto the surface as it goes, since the button it sat on is gone.
         .onChange(of: controller.areControlsVisible) { _, visible in
             focus = visible ? (controller.isPlaying ? .playPause : .timeline) : .surface
-            if !visible { scrubber.drop(); barGoneAt = Date() }
+            if !visible {
+                scrubber.drop()
+                if !chromeHiddenByBack { barGoneAt = Date() }
+            }
+            chromeHiddenByBack = false
             // The bottom fifth is the transport and timeline; the dialogue
             // goes above it while they are up.
             controller.liftSubtitles(by: visible ? 0.2 : 0)

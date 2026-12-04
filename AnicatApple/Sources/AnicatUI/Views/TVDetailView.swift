@@ -568,7 +568,7 @@ struct TVDetailView: View {
                     .padding(.horizontal, -80)
 
                 VStack(alignment: .leading, spacing: 18) {
-                    Text(details.title)
+                    SumiTitleReveal(details.title)
                         .font(.sumiHeading(size: 64, weight: .bold))
                         .foregroundStyle(.white)
                         .lineLimit(2)
@@ -577,6 +577,7 @@ struct TVDetailView: View {
                         Text(metaLine)
                             .font(.system(size: 24, weight: .medium)).monospacedDigit()
                             .foregroundStyle(.white.opacity(0.8))
+                            .sumiRise(order: 1)
                     }
                     if let line = leadLine {
                         Text(line)
@@ -585,12 +586,17 @@ struct TVDetailView: View {
                             .foregroundStyle(.white.opacity(0.85))
                             .lineLimit(3)
                             .frame(maxWidth: 900, alignment: .leading)
+                            .sumiRise(order: 2)
                     }
                     actions()
                         .padding(.top, 14)
                 }
                 .padding(.horizontal, TVMetrics.gutter)
                 .padding(.bottom, 40)
+                // A new arrival per title: a relation opened from this page
+                // reuses the view, and the words would otherwise stay put.
+                .sumiArrivalScope()
+                .id(details.id)
             }
             .frame(height: height)
         }

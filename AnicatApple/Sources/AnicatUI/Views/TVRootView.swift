@@ -46,20 +46,24 @@ public struct TVRootView: View {
         ZStack {
             TabView(selection: $tab) {
                 UpNextTab(model: model, showDetail: scoped(to: .upNext))
+                    .sumiArrivalScope()
                     .tabItem { Text("Up Next") }
                     .tag(Tab.upNext)
 
                 LibraryTab(model: model, showDetail: scoped(to: .library))
+                    .sumiArrivalScope()
                     .tabItem { Text("Library") }
                     .tag(Tab.library)
 
                 SearchTab(model: model, showDetail: scoped(to: .search))
+                    .sumiArrivalScope()
                     .tabItem { Text("Search") }
                     .tag(Tab.search)
 
                 NavigationStack {
                     TVSettingsView(model: model)
                 }
+                .sumiArrivalScope()
                 .tabItem { Text("Settings") }
                 .tag(Tab.settings)
             }
@@ -657,8 +661,9 @@ private struct EpisodeQueueShelf: View {
             TVSectionHeader("Your next episodes")
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: TVMetrics.shelfSpacing) {
-                    ForEach(model.upNextItems) { entry in
+                    ForEach(Array(model.upNextItems.enumerated()), id: \.element.id) { index, entry in
                         card(entry, resume: resume[entry.id])
+                            .sumiSlideIn(order: index)
                     }
                 }
                 .padding(.horizontal, TVMetrics.gutter)
@@ -704,6 +709,7 @@ private struct EpisodeQueueShelf: View {
                         Rectangle()
                             .fill(SumiTheme.indigo)
                             .frame(width: TVMetrics.queueWidth * fraction, height: 6)
+                            .sumiGrow()
                     }
                 }
                 .frame(width: TVMetrics.queueWidth, height: TVMetrics.queueHeight)
@@ -768,8 +774,9 @@ private struct AiringWeekShelf: View {
                 TVSectionHeader("Airing this week")
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: TVMetrics.shelfSpacing) {
-                        ForEach(week) { item in
+                        ForEach(Array(week.enumerated()), id: \.element.id) { index, item in
                             card(item)
+                                .sumiSlideIn(order: index)
                         }
                     }
                     .padding(.horizontal, TVMetrics.gutter)
@@ -784,7 +791,7 @@ private struct AiringWeekShelf: View {
     private func card(_ item: ScheduleView.ScheduleItem) -> some View {
         VStack(alignment: .leading, spacing: TVMetrics.cardTitleGap) {
             Button { onOpen(item) } label: {
-                CachedAsyncImage(url: item.coverImageURL, maxPixelSize: 600) { image in
+                CachedAsyncImage(url: item.coverImageURL, maxPixelSize: 600, settles: true) { image in
                     image.resizable().aspectRatio(contentMode: .fill)
                 } placeholder: {
                     TVMetrics.placeholder
@@ -839,8 +846,9 @@ struct TVPosterShelf: View {
                 TVSectionHeader(title)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: TVMetrics.shelfSpacing) {
-                        ForEach(items) { item in
+                        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                             TVPosterCard(item: item, onOpen: onOpen, onFocus: onFocus)
+                                .sumiSlideIn(order: index)
                         }
                     }
                     .padding(.horizontal, TVMetrics.gutter)
@@ -874,7 +882,7 @@ struct TVPosterCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: TVMetrics.cardTitleGap) {
             Button { onOpen(item) } label: {
-                CachedAsyncImage(url: item.coverImageURL, maxPixelSize: 600) { image in
+                CachedAsyncImage(url: item.coverImageURL, maxPixelSize: 600, settles: true) { image in
                     image.resizable().aspectRatio(contentMode: .fill)
                 } placeholder: {
                     TVMetrics.placeholder

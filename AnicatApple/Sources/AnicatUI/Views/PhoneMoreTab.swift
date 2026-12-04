@@ -466,6 +466,7 @@ struct PhoneStatsView: View {
             },
             onResolveTitle: { id in model.ensureKnownTitle(id) }
         )
+        .sumiArrivalScope()
         .background(SumiTheme.background)
         .navigationTitle("Stats")
         .navigationBarTitleDisplayMode(.inline)

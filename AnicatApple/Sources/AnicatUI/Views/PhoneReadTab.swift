@@ -139,11 +139,11 @@ private struct ContinueReadingRow: View {
             SectionHeader("Continue Reading")
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 12) {
-                    ForEach(items) { item in
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         Button { onOpen(item) } label: {
                             VStack(alignment: .leading, spacing: 6) {
                                 ZStack(alignment: .bottom) {
-                                    CachedAsyncImage(url: item.coverImageURL, maxPixelSize: 300) { image in
+                                    CachedAsyncImage(url: item.coverImageURL, maxPixelSize: 300, settles: true) { image in
                                         image.resizable().aspectRatio(contentMode: .fill)
                                     } placeholder: {
                                         SumiTheme.card
@@ -155,6 +155,7 @@ private struct ContinueReadingRow: View {
                                             Rectangle()
                                                 .fill(SumiTheme.indigo)
                                                 .frame(width: geo.size.width * min(1, Double(progress) / Double(total)), height: 3)
+                                                .sumiGrow()
                                                 .frame(maxHeight: .infinity, alignment: .bottom)
                                         }
                                         .frame(height: 3)
@@ -172,6 +173,7 @@ private struct ContinueReadingRow: View {
                             .containerRelativeFrame(.horizontal, count: 3, span: 1, spacing: 12)
                         }
                         .buttonStyle(.plain)
+                        .sumiSlideIn(order: index)
                     }
                 }
                 .padding(.horizontal, 16)

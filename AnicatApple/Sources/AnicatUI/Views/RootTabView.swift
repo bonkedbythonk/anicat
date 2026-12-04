@@ -52,18 +52,22 @@ public struct RootTabView: View {
         ZStack {
             TabView(selection: $tab) {
                 UpNextTab(model: model, showDetail: scoped(to: .upNext))
+                    .sumiArrivalScope()
                     .tabItem { Label("Up Next", anicat: "play.circle") }
                     .tag(Tab.upNext)
 
                 LibraryTab(model: model, showDetail: scoped(to: .library))
+                    .sumiArrivalScope()
                     .tabItem { Label("Library", anicat: "rectangle.stack") }
                     .tag(Tab.library)
 
                 PhoneReadTab(model: model, showDetail: scoped(to: .read))
+                    .sumiArrivalScope()
                     .tabItem { Label("Read", anicat: "book") }
                     .tag(Tab.read)
 
                 SearchTab(model: model, showDetail: scoped(to: .search))
+                    .sumiArrivalScope()
                     .tabItem { Label("Search", anicat: "magnifyingglass") }
                     .tag(Tab.search)
             }
@@ -747,13 +751,13 @@ struct PosterShelf: View {
                 SectionHeader(title)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 12) {
-                        ForEach(items) { item in
+                        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                             Button { onOpen(item) } label: {
                                 VStack(alignment: .leading, spacing: 6) {
                                     Color.clear
                                         .aspectRatio(2.0 / 3.0, contentMode: .fit)
                                         .overlay {
-                                            CachedAsyncImage(url: item.coverImageURL, maxPixelSize: 300) { image in
+                                            CachedAsyncImage(url: item.coverImageURL, maxPixelSize: 300, settles: true) { image in
                                                 image.resizable().aspectRatio(contentMode: .fill)
                                             } placeholder: {
                                                 SumiTheme.card
@@ -771,6 +775,7 @@ struct PosterShelf: View {
                                 }
                             }
                             .buttonStyle(.plain)
+                            .sumiSlideIn(order: index)
                         }
                     }
                     .padding(.horizontal, 16)
@@ -800,7 +805,7 @@ struct ContinueWatchingRow: View {
             SectionHeader("Continue watching")
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 12) {
-                    ForEach(items) { entry in
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, entry in
                         // To the show's page, not straight into a stream: a
                         // tap on a card started a resolve the viewer had not
                         // asked for (owner, 2026-09-23). The page's own
@@ -829,6 +834,7 @@ struct ContinueWatchingRow: View {
                                 }
                             }
                         }
+                        .sumiSlideIn(order: index)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -881,6 +887,7 @@ struct ContinueWatchingCard: View {
                         Rectangle()
                             .fill(SumiTheme.indigo)
                             .frame(width: geo.size.width * fraction, height: 3)
+                            .sumiGrow()
                             .frame(maxHeight: .infinity, alignment: .bottom)
                     }
                     .frame(height: 3)

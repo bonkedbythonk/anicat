@@ -627,20 +627,26 @@ struct PhoneDetailView: View {
             .sheet(isPresented: $showGallery) { gallery(details) }
 
             VStack(alignment: .leading, spacing: 5) {
-                Text(details.title)
+                SumiTitleReveal(details.title)
                     .font(.sumiHeading(size: 20, weight: .bold))
                     .foregroundStyle(SumiTheme.foreground)
                     .lineLimit(3)
                 studioLine(details)
-                ForEach(factLines(details), id: \.self) { line in
+                    .sumiRise(order: 1)
+                ForEach(Array(factLines(details).enumerated()), id: \.element) { index, line in
                     Text(line)
                         .sumiTabularMono(size: 12)
                         .foregroundStyle(SumiTheme.muted)
+                        .sumiRise(order: 2 + index)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 16)
+        // A fresh arrival per title: the page is pushed before AniList
+        // answers, and a related title opened from it reuses the header.
+        .sumiArrivalScope()
+        .id(details.id)
     }
 
     // Every credited studio is a production committee of licensors and music

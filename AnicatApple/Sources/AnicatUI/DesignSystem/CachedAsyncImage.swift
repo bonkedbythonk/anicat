@@ -322,23 +322,30 @@ public struct CachedAsyncImage<Content: View, Placeholder: View>: View {
     private let fit: ImageFit
     private let content: (Image) -> Content
     private let placeholder: () -> Placeholder
+    private let settles: Bool
 
     @State private var cgImage: CGImage?
 
     public init(
         url: URL?,
         maxPixelSize: CGFloat = 480,
+        settles: Bool = false,
         @ViewBuilder content: @escaping (Image) -> Content,
         @ViewBuilder placeholder: @escaping () -> Placeholder
     ) {
-        self.init(url: url, fit: .maxPixelSize(maxPixelSize), content: content, placeholder: placeholder)
+        self.init(url: url, fit: .maxPixelSize(maxPixelSize), settles: settles, content: content, placeholder: placeholder)
     }
 
     /// `fit: .box` is for an image fitted into a known frame, where the
     /// largest-side cap would be wrong for tall sources (see `ImageFit`).
+    /// `settles` plays the poster arrival on a fresh load; only a caller that
+    /// clips its frame should pass it, since the image starts 4% oversized.
+    /// Off by default because this view also draws reader pages, avatars and
+    /// banners, where a page swelling into place would be wrong.
     public init(
         url: URL?,
         fit: ImageFit,
+        settles: Bool = false,
         @ViewBuilder content: @escaping (Image) -> Content,
         @ViewBuilder placeholder: @escaping () -> Placeholder
     ) {
@@ -346,6 +353,7 @@ public struct CachedAsyncImage<Content: View, Placeholder: View>: View {
         self.fit = fit
         self.content = content
         self.placeholder = placeholder
+        self.settles = settles
 
         if let url, let cached = ImageDecodeCache.shared.cachedImage(for: url, fit: fit) {
             self._cgImage = State(initialValue: cached)
@@ -358,7 +366,7 @@ public struct CachedAsyncImage<Content: View, Placeholder: View>: View {
         Group {
             if let cgImage {
                 content(Image(decorative: cgImage, scale: 1))
-                    .transition(.opacity)
+                    .transition(settles ? .sumiImage : .opacity)
             } else {
                 placeholder()
                     .transition(.opacity)
@@ -383,7 +391,12 @@ public struct CachedAsyncImage<Content: View, Placeholder: View>: View {
             // url's slow fetch finishing after the key moved on would paint
             // the previous image over the new one.
             guard !Task.isCancelled else { return }
-            cgImage = image
+            // Animated only here, on a fetch that had to wait. A cached image
+            // is set before the first frame (see `init`) and must not play
+            // its arrival again each time a shelf scrolls it back into view.
+            withAnimation(settles && !MotionPolicy.reduce ? .sumi(.arrive) : nil) {
+                cgImage = image
+            }
         }
     }
 

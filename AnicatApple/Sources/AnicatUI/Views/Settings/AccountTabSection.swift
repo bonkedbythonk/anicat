@@ -17,7 +17,7 @@ struct AccountTabSection: View {
     @AppStorage("anicat_discord_presence_detail") private var discordPresenceDetail: String = "full"
 
     var body: some View {
-    VStack(alignment: .leading, spacing: 18) {
+    VStack(alignment: .leading, spacing: 18) { SumiCascade {
         SettingsCard(title: "AniList") {
             if isSignedIn {
                 HStack(spacing: 12) {
@@ -128,6 +128,7 @@ struct AccountTabSection: View {
                 .opacity(discordPresence ? 1 : 0.5)
             }
         }
+    }
     }
     }
 }

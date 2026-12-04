@@ -378,6 +378,10 @@ public struct MediaDetailView: View {
     }
 
     @State private var selectedTab: DetailTab = .episodes
+    /// Counts tab switches, for the tab content's identity: keyed on the tab,
+    /// flicking back to one still fading out reused that copy and only
+    /// reversed its fade (same as `AppModel.navSectionVisit`).
+    @State private var tabVisit = 0
     let onTabChanged: (DetailTab) -> Void
     // Backed by the same defaults key Settings writes and `AppModel` reads
     // when building a `StreamRequest`, rather than view-local state nothing
@@ -562,7 +566,7 @@ public struct MediaDetailView: View {
             if isTrailerOpen, let trailerId = details.trailerId {
                 trailerOverlay(trailerId: trailerId)
                     .zIndex(50)
-                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    .sumiTransition(.sumiOverlay)
             }
             if let toast = downloadToast {
                 VStack(spacing: 0) {
@@ -1078,14 +1082,16 @@ public struct MediaDetailView: View {
 
     private var headerInfo: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(details.title)
+            SumiTitleReveal(details.title)
                 .font(.sumiHeading(size: 28, weight: .bold))
                 .tracking(-0.5)
                 .foregroundColor(SumiTheme.foreground)
                 .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
+                .id(details.id)
 
             metaLine
+                .sumiRise(order: 2)
 
             HeaderActionBar(
                 primary: primaryAction,
@@ -1110,8 +1116,10 @@ public struct MediaDetailView: View {
                 filmPicker: filmPickerModel
             )
             .padding(.top, 6)
+            .sumiRise(order: 3)
         }
         .padding(.bottom, 4)
+        .sumiDepart()
     }
 
     private var compactListBinding: Binding<Bool> {
@@ -1412,7 +1420,10 @@ public struct MediaDetailView: View {
             // the outgoing tab for the length of every switch.
             ZStack(alignment: .topLeading) {
                 tabContent
-                    .id(activeTab)
+                    .sumiArrivalScope()
+                    // The tab too: `activeTab` can change with no click,
+                    // when the chosen tab is not available for this title.
+                    .id("\(activeTab.rawValue)-\(tabVisit)")
                     .transition(tabTransition)
             }
         }
@@ -1421,6 +1432,7 @@ public struct MediaDetailView: View {
         .padding(.bottom, 64)
         .frame(maxWidth: 1150, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .topLeading)
+        .sumiDepart(distance: 28)
     }
 
     private var tabItems: [(key: String, label: String)] {
@@ -1431,7 +1443,10 @@ public struct MediaDetailView: View {
         Binding(
             get: { activeTab.rawValue },
             set: { key in
-                if let tab = DetailTab(rawValue: key) { selectedTab = tab }
+                if let tab = DetailTab(rawValue: key), tab != selectedTab {
+                    selectedTab = tab
+                    tabVisit &+= 1
+                }
             }
         )
     }
@@ -2210,7 +2225,7 @@ private struct EpisodeListSection: View {
 
     @ViewBuilder
     private func rows(for episodes: [MediaDetailView.EpisodeItem], downloadStates: [Int: MediaDetailView.EpisodeDownloadState], target: MediaDetailView.EpisodeItem?) -> some View {
-        ForEach(episodes) { episode in
+        ForEach(Array(episodes.enumerated()), id: \.element.id) { index, episode in
             EpisodeRow(
                 episode: episode,
                 displayNumber: episode.number - numberOffset,
@@ -2252,6 +2267,8 @@ private struct EpisodeListSection: View {
                 morphSource: morphSource(for: episode)
             )
             .equatable()
+            .sumiRise(order: index)
+            .sumiRowTransition(index: index)
         }
     }
 
@@ -2307,6 +2324,11 @@ private struct EpisodeListSection: View {
             }
         }
         .animation(.smooth, value: isCompact)
+        // What makes the rows cascade in when the list first arrives or a
+        // season is picked. Transitions only run inside an animated
+        // transaction, and the episodes land from a fetch that sets them
+        // with none, so without this the rows just appeared.
+        .animation(.sumi(.arrive), value: [episodes.first?.number ?? -1, episodes.count])
     }
 }
 

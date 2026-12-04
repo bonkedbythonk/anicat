@@ -75,77 +75,79 @@ struct HomeSectionView: View {
         let wide = contentWidth >= Self.wideLayoutWidth
         ScrollView(.vertical, showsIndicators: true) {
             LazyVStack(alignment: .leading, spacing: 40) {
-                SumiPageHeader(title: "Up next") {
-                    // Words, like the detail page's secondary actions: two
-                    // boxed buttons were the last boxes left on the home
-                    // screen once the queue lost its frame.
-                    HStack(spacing: 14) {
-                        headerAction("Pick for me") { showPicker = true }
-                        Rectangle().fill(SumiTheme.border).frame(width: 1, height: 14)
-                        // Reorders/hides the configurable rows below. Shown
-                        // even signed-out: Trending, Newly releasing and
-                        // Seasonal all work without a token, only Planning
-                        // needs one.
-                        headerAction("Customize") { showHomeCustomize = true }
+                SumiCascade {
+                    SumiPageHeader(title: "Up next") {
+                        // Words, like the detail page's secondary actions: two
+                        // boxed buttons were the last boxes left on the home
+                        // screen once the queue lost its frame.
+                        HStack(spacing: 14) {
+                            headerAction("Pick for me") { showPicker = true }
+                            Rectangle().fill(SumiTheme.border).frame(width: 1, height: 14)
+                            // Reorders/hides the configurable rows below. Shown
+                            // even signed-out: Trending, Newly releasing and
+                            // Seasonal all work without a token, only Planning
+                            // needs one.
+                            headerAction("Customize") { showHomeCustomize = true }
+                        }
                     }
-                }
 
-                let all = inProgress
-                if let hero = all.first {
-                    let rest = Array(all.dropFirst())
-                    let airing = Set(model.watchingItems.lazy.filter(\.isAiring).map(\.id))
-                    let news = Array(rest.filter { isNews($0, airing: airing) }.prefix(Self.newForYouLimit))
-                    let newsIds = Set(news.map(\.id))
-                    let shelf = rest.filter { !newsIds.contains($0.id) }
+                    let all = inProgress
+                    if let hero = all.first {
+                        let rest = Array(all.dropFirst())
+                        let airing = Set(model.watchingItems.lazy.filter(\.isAiring).map(\.id))
+                        let news = Array(rest.filter { isNews($0, airing: airing) }.prefix(Self.newForYouLimit))
+                        let newsIds = Set(news.map(\.id))
+                        let shelf = rest.filter { !newsIds.contains($0.id) }
 
-                    if wide {
-                        HStack(alignment: .top, spacing: 24) {
+                        if wide {
+                            HStack(alignment: .top, spacing: 24) {
+                                tile(hero)
+                                if !news.isEmpty {
+                                    newList(news).frame(width: 240)
+                                }
+                            }
+                        } else {
                             tile(hero)
                             if !news.isEmpty {
-                                newList(news).frame(width: 240)
+                                newList(news)
                             }
                         }
+
+                        if !shelf.isEmpty {
+                            UpNextContinueShelf(entries: shelf, onSelect: select, onPlay: { play($0, picture: nil) })
+                        }
+                    } else if model.isSignedIn && model.isLoading {
+                        // Signed in only: signed out the list never arrives, and
+                        // the placeholder would sit on the page for good.
+                        UpNextSkeleton(wide: wide)
                     } else {
-                        tile(hero)
-                        if !news.isEmpty {
-                            newList(news)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Nothing to continue yet")
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundColor(SumiTheme.foreground)
+                            Text(model.isSignedIn
+                                 ? "Start something below and it shows up here."
+                                 : "Start something below, or sign in to bring your AniList list over.")
+                                .font(.system(size: 12.5))
+                                .foregroundColor(SumiTheme.muted)
                         }
                     }
 
-                    if !shelf.isEmpty {
-                        UpNextContinueShelf(entries: shelf, onSelect: select, onPlay: { play($0, picture: nil) })
+                    if model.isSignedIn, !model.pendingNextSeasons.isEmpty {
+                        NextSeasonShelf(model: model, onOpenDetail: onOpenDetail)
                     }
-                } else if model.isSignedIn && model.isLoading {
-                    // Signed in only: signed out the list never arrives, and
-                    // the placeholder would sit on the page for good.
-                    UpNextSkeleton(wide: wide)
-                } else {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Nothing to continue yet")
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundColor(SumiTheme.foreground)
-                        Text(model.isSignedIn
-                             ? "Start something below and it shows up here."
-                             : "Start something below, or sign in to bring your AniList list over.")
-                            .font(.system(size: 12.5))
-                            .foregroundColor(SumiTheme.muted)
+
+                    if model.scheduleItems.contains(where: \.isWatching) {
+                        WeekStrip(items: model.scheduleItems) { item in
+                            onOpenDetail(item.id, item.title, item.coverImageURL, false, nil)
+                        }
                     }
-                }
 
-                if model.isSignedIn, !model.pendingNextSeasons.isEmpty {
-                    NextSeasonShelf(model: model, onOpenDetail: onOpenDetail)
-                }
-
-                if model.scheduleItems.contains(where: \.isWatching) {
-                    WeekStrip(items: model.scheduleItems) { item in
-                        onOpenDetail(item.id, item.title, item.coverImageURL, false, nil)
+                    // Configurable rows, in the user's saved order; hidden ones
+                    // are skipped entirely rather than shown collapsed.
+                    ForEach(model.homeRowConfig.filter(\.visible)) { row in
+                        homeDiscoverRow(id: row.id, title: row.title)
                     }
-                }
-
-                // Configurable rows, in the user's saved order; hidden ones
-                // are skipped entirely rather than shown collapsed.
-                ForEach(model.homeRowConfig.filter(\.visible)) { row in
-                    homeDiscoverRow(id: row.id, title: row.title)
                 }
             }
             // Capped so the shelves do not stretch across a whole 1512 pt
@@ -358,8 +360,9 @@ struct HomeShelf: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 16) {
-                    ForEach(items) { item in
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         card(item, key: shelfKey)
+                            .sumiSlideIn(order: index)
                     }
                 }
                 .padding(.vertical, 4)

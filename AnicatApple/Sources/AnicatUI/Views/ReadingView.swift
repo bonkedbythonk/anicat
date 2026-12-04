@@ -209,7 +209,7 @@ public struct ReadingView: View {
     private func shelf(_ items: [MediaCard.Item], shelfKey: String, removable: Bool = false) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: 16) {
-                ForEach(items) { item in
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                     MediaCard(
                         item: item,
                         namespace: openingSourceKey == "\(shelfKey):\(item.id)" ? namespace : nil,
@@ -222,6 +222,7 @@ public struct ReadingView: View {
                             : nil
                     ) { onSelect(item, "\(shelfKey):\(item.id)") }
                         .frame(width: 180)
+                        .sumiSlideIn(order: index)
                 }
             }
             .padding(.vertical, 4)

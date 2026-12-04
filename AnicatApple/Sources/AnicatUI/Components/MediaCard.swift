@@ -169,7 +169,7 @@ public struct MediaCard: View, Equatable {
                             // 200pt is this grid's widest card column; ×2 covers
                             // Retina without decoding at a size no cell here
                             // ever draws.
-                            CachedAsyncImage(url: item.coverImageURL, maxPixelSize: 400) { image in
+                            CachedAsyncImage(url: item.coverImageURL, maxPixelSize: 400, settles: true) { image in
                                 image
                                     .resizable()
                                     .aspectRatio(contentMode: .fill)

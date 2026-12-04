@@ -22,7 +22,7 @@ struct ReadingTabSection: View {
     private static let fontSizes = Array(Int(NovelTypography.fontSizeRange.lowerBound)...Int(NovelTypography.fontSizeRange.upperBound)).map(String.init)
 
     var body: some View {
-    VStack(alignment: .leading, spacing: 18) {
+    VStack(alignment: .leading, spacing: 18) { SumiCascade {
         SettingsCard(title: "Manga") {
             SettingField(
                 label: "Layout for new titles",
@@ -71,6 +71,7 @@ struct ReadingTabSection: View {
                 SumiSwitch(isOn: $lnoriEnabled, label: "Official volumes")
             }
         }
+    }
     }
     }
 }

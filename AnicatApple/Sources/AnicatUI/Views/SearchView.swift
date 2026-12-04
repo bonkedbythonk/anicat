@@ -420,228 +420,301 @@ public struct SearchView: View {
         ScrollViewReader { proxy in
         ScrollView(.vertical, showsIndicators: true) {
             VStack(alignment: .leading, spacing: 24) {
-                // Header & Search Input
-                VStack(alignment: .leading, spacing: 12) {
-                    SumiPageHeader(title: "Discover") {
+                SumiCascade {
+                    // Header & Search Input
+                    VStack(alignment: .leading, spacing: 12) {
+                        SumiPageHeader(title: "Discover") {
+                            HStack(spacing: 12) {
+                                SumiSegmentedControl(
+                                    options: [("ANIME", "Anime"), ("MANGA", "Manga"), ("NOVEL", "Novels")],
+                                    selection: $searchType
+                                )
+                                SumiOutlineButton("Shuffle", systemImage: "shuffle", action: { onShuffle(searchType) })
+                            }
+                        }
+
                         HStack(spacing: 12) {
-                            SumiSegmentedControl(
-                                options: [("ANIME", "Anime"), ("MANGA", "Manga"), ("NOVEL", "Novels")],
-                                selection: $searchType
-                            )
-                            SumiOutlineButton("Shuffle", systemImage: "shuffle", action: { onShuffle(searchType) })
-                        }
-                    }
+                            Image(anicat: "magnifyingglass")
+                                .font(.system(size: 16))
+                                .foregroundColor(SumiTheme.muted)
 
-                    HStack(spacing: 12) {
-                        Image(anicat: "magnifyingglass")
-                            .font(.system(size: 16))
-                            .foregroundColor(SumiTheme.muted)
-
-                        TextField(searchPlaceholder, text: $searchText)
-                            .textFieldStyle(.plain)
-                            .font(.system(size: 15))
-                            .foregroundColor(SumiTheme.foreground)
-                            .focused($searchFocused)
-                            .onSubmit {
-                                if let index = keyboardIndex, keyboardItems.indices.contains(index) {
-                                    openKeyboardItem(at: index)
-                                } else if isRequest || asksInstead {
-                                    onAsk(searchText.trimmingCharacters(in: .whitespacesAndNewlines))
-                                } else {
-                                    commitSearch()
+                            TextField(searchPlaceholder, text: $searchText)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 15))
+                                .foregroundColor(SumiTheme.foreground)
+                                .focused($searchFocused)
+                                .onSubmit {
+                                    if let index = keyboardIndex, keyboardItems.indices.contains(index) {
+                                        openKeyboardItem(at: index)
+                                    } else if isRequest || asksInstead {
+                                        onAsk(searchText.trimmingCharacters(in: .whitespacesAndNewlines))
+                                    } else {
+                                        commitSearch()
+                                    }
                                 }
-                            }
-                            .onKeyPress(.downArrow) { moveKeyboard(by: keyboardColumns) }
-                            .onKeyPress(.upArrow) { moveKeyboard(by: -keyboardColumns) }
-                            // Left and right only once a card is chosen, so
-                            // the caret still moves through the query text.
-                            .onKeyPress(.rightArrow) { keyboardIndex == nil ? .ignored : moveKeyboard(by: 1) }
-                            .onKeyPress(.leftArrow) { keyboardIndex == nil ? .ignored : moveKeyboard(by: -1) }
-                            .onChange(of: searchText) { _, _ in keyboardIndex = nil }
+                                .onKeyPress(.downArrow) { moveKeyboard(by: keyboardColumns) }
+                                .onKeyPress(.upArrow) { moveKeyboard(by: -keyboardColumns) }
+                                // Left and right only once a card is chosen, so
+                                // the caret still moves through the query text.
+                                .onKeyPress(.rightArrow) { keyboardIndex == nil ? .ignored : moveKeyboard(by: 1) }
+                                .onKeyPress(.leftArrow) { keyboardIndex == nil ? .ignored : moveKeyboard(by: -1) }
+                                .onChange(of: searchText) { _, _ in keyboardIndex = nil }
 
-                        if !searchText.isEmpty {
-                            Button(action: { searchText = "" }) {
-                                Image(anicat: "xmark.circle.fill")
-                                    .foregroundColor(SumiTheme.muted)
-                                    .padding(4)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.sumiPressable)
-                            .accessibilityLabel("Clear search")
-                        }
-
-                        if isLoading {
-                            ProgressView()
-                                .scaleEffect(0.8)
-                                .tint(SumiTheme.indigo)
-                        }
-                    }
-                    // `bg-transparent border border-border rounded-lg`: the
-                    // field is a hairline over the page ground, not a filled
-                    // surface. Filling it made the one input on the page read
-                    // as a card and pulled more weight than the results.
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .clipShape(SumiRect(cornerRadius: SumiTheme.radiusLg))
-                    .overlay(
-                        SumiRect(cornerRadius: SumiTheme.radiusLg)
-                            .stroke(SumiTheme.border, lineWidth: 1)
-                    )
-
-                    if searchFocused, !suggestions.isEmpty {
-                        VStack(alignment: .leading, spacing: 0) {
-                            ForEach(suggestions, id: \.self) { title in
-                                Button {
-                                    searchText = title
-                                } label: {
-                                    Text(title)
-                                        .font(.system(size: 14))
-                                        .foregroundColor(SumiTheme.foreground)
-                                        .lineLimit(1)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        .padding(.horizontal, 16)
-                                        .padding(.vertical, 8)
+                            if !searchText.isEmpty {
+                                Button(action: { searchText = "" }) {
+                                    Image(anicat: "xmark.circle.fill")
+                                        .foregroundColor(SumiTheme.muted)
+                                        .padding(4)
                                         .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.sumiPressable)
+                                .accessibilityLabel("Clear search")
+                            }
+
+                            if isLoading {
+                                ProgressView()
+                                    .scaleEffect(0.8)
+                                    .tint(SumiTheme.indigo)
                             }
                         }
-                        .padding(.vertical, 4)
+                        // `bg-transparent border border-border rounded-lg`: the
+                        // field is a hairline over the page ground, not a filled
+                        // surface. Filling it made the one input on the page read
+                        // as a card and pulled more weight than the results.
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .clipShape(SumiRect(cornerRadius: SumiTheme.radiusLg))
                         .overlay(
                             SumiRect(cornerRadius: SumiTheme.radiusLg)
                                 .stroke(SumiTheme.border, lineWidth: 1)
                         )
-                    }
 
-                    // Filter row. Always visible rather than behind a
-                    // disclosure toggle — a hidden panel is easy to forget is
-                    // holding a filter from an earlier search. It wraps
-                    // instead of staying on one line: seven dropdowns showing
-                    // their longest labels overran the 1020pt the page's old
-                    // 1100pt cap left, and an `HStack` answered
-                    // that by pushing Sort and "Clear filters" off the edge.
-                    SumiWrapHStack(spacing: 8, lineSpacing: 8) {
-                        SumiFilterDropdown(label: "Sort", options: Self.sortOptions, selected: $sortFilter)
-                        SumiFilterDropdown(label: "Year", options: Self.yearOptions, selected: $yearFilter)
-                        SumiFilterDropdown(label: "Status", options: Self.statusOptions, selected: $statusFilter)
-                        SumiFilterDropdown(label: "Genre", options: Self.genreOptions, selected: $genreFilter)
-                        if showsSeasonFilter {
-                            SumiFilterDropdown(label: "Season", options: Self.seasonOptions, selected: $seasonFilter)
-                        }
-                        if let formatOptions {
-                            SumiFilterDropdown(label: "Format", options: formatOptions, selected: $formatFilter)
-                        }
-                        SumiFilterDropdown(label: "Origin", options: Self.countryOptions(for: searchType), selected: $countryFilter)
-                        SumiFilterDropdown(label: "Score", options: Self.scoreOptions, selected: $minScoreFilter)
-
-                        if hasAnyFilterSet {
-                            Button {
-                                withAnimation(.snappy) {
-                                    genreFilter = ""
-                                    yearFilter = ""
-                                    seasonFilter = ""
-                                    formatFilter = ""
-                                    minScoreFilter = ""
-                                    statusFilter = ""
-                                    sortFilter = ""
-                                    countryFilter = ""
+                        if searchFocused, !suggestions.isEmpty {
+                            VStack(alignment: .leading, spacing: 0) {
+                                ForEach(suggestions, id: \.self) { title in
+                                    Button {
+                                        searchText = title
+                                    } label: {
+                                        Text(title)
+                                            .font(.system(size: 14))
+                                            .foregroundColor(SumiTheme.foreground)
+                                            .lineLimit(1)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .padding(.horizontal, 16)
+                                            .padding(.vertical, 8)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.sumiPressable)
                                 }
-                            } label: {
-                                Text("Clear filters")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundColor(SumiTheme.muted)
-                                    .padding(.vertical, 4)
-                                    .contentShape(Rectangle())
                             }
-                            .buttonStyle(.sumiPressable)
-                            .transition(.opacity)
+                            .padding(.vertical, 4)
+                            .overlay(
+                                SumiRect(cornerRadius: SumiTheme.radiusLg)
+                                    .stroke(SumiTheme.border, lineWidth: 1)
+                            )
+                        }
+
+                        // Filter row. Always visible rather than behind a
+                        // disclosure toggle — a hidden panel is easy to forget is
+                        // holding a filter from an earlier search. It wraps
+                        // instead of staying on one line: seven dropdowns showing
+                        // their longest labels overran the 1020pt the page's old
+                        // 1100pt cap left, and an `HStack` answered
+                        // that by pushing Sort and "Clear filters" off the edge.
+                        SumiWrapHStack(spacing: 8, lineSpacing: 8) {
+                            SumiFilterDropdown(label: "Sort", options: Self.sortOptions, selected: $sortFilter)
+                            SumiFilterDropdown(label: "Year", options: Self.yearOptions, selected: $yearFilter)
+                            SumiFilterDropdown(label: "Status", options: Self.statusOptions, selected: $statusFilter)
+                            SumiFilterDropdown(label: "Genre", options: Self.genreOptions, selected: $genreFilter)
+                            if showsSeasonFilter {
+                                SumiFilterDropdown(label: "Season", options: Self.seasonOptions, selected: $seasonFilter)
+                            }
+                            if let formatOptions {
+                                SumiFilterDropdown(label: "Format", options: formatOptions, selected: $formatFilter)
+                            }
+                            SumiFilterDropdown(label: "Origin", options: Self.countryOptions(for: searchType), selected: $countryFilter)
+                            SumiFilterDropdown(label: "Score", options: Self.scoreOptions, selected: $minScoreFilter)
+
+                            if hasAnyFilterSet {
+                                Button {
+                                    withAnimation(.snappy) {
+                                        genreFilter = ""
+                                        yearFilter = ""
+                                        seasonFilter = ""
+                                        formatFilter = ""
+                                        minScoreFilter = ""
+                                        statusFilter = ""
+                                        sortFilter = ""
+                                        countryFilter = ""
+                                    }
+                                } label: {
+                                    Text("Clear filters")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundColor(SumiTheme.muted)
+                                        .padding(.vertical, 4)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.sumiPressable)
+                                .transition(.opacity)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .animation(.snappy, value: hasAnyFilterSet)
+
+                        if showsSeasonYearHint {
+                            Text("Season needs a year")
+                                .font(.system(size: 11))
+                                .foregroundColor(SumiTheme.muted)
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .animation(.snappy, value: hasAnyFilterSet)
-
-                    if showsSeasonYearHint {
-                        Text("Season needs a year")
-                            .font(.system(size: 11))
-                            .foregroundColor(SumiTheme.muted)
+                    .onChange(of: searchType) { _, newType in
+                        // `commitSearch()` no-ops on an empty query with no
+                        // filter (that's what Discover is for) — Discover needs
+                        // its own explicit refresh for the newly toggled type.
+                        if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !hasActiveFilters {
+                            onLoadDiscover(newType)
+                        } else {
+                            commitSearch()
+                        }
                     }
-                }
-                .onChange(of: searchType) { _, newType in
-                    // `commitSearch()` no-ops on an empty query with no
-                    // filter (that's what Discover is for) — Discover needs
-                    // its own explicit refresh for the newly toggled type.
-                    if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !hasActiveFilters {
-                        onLoadDiscover(newType)
-                    } else {
+                    // One handler on the combined value rather than five on the
+                    // individual @State vars — "Clear filters" sets all five at
+                    // once, and five separate onChange handlers would each fire
+                    // their own redundant search for that single tap.
+                    .onChange(of: activeFilters) { _, _ in commitSearch() }
+                    // `.task(id:)` cancels the previous debounce automatically
+                    // when `searchText` changes again, so only the last keystroke
+                    // in a burst actually fires a search. Without this, typing
+                    // did nothing until Return was pressed — the only visible
+                    // feedback was the (also broken, see SumiFilterDropdown) filter
+                    // row, so the whole search page read as unresponsive.
+                    .task(id: searchText) {
+                        guard !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !isRequest else { return }
+                        try? await Task.sleep(nanoseconds: 350_000_000)
+                        guard !Task.isCancelled else { return }
                         commitSearch()
                     }
-                }
-                // One handler on the combined value rather than five on the
-                // individual @State vars — "Clear filters" sets all five at
-                // once, and five separate onChange handlers would each fire
-                // their own redundant search for that single tap.
-                .onChange(of: activeFilters) { _, _ in commitSearch() }
-                // `.task(id:)` cancels the previous debounce automatically
-                // when `searchText` changes again, so only the last keystroke
-                // in a burst actually fires a search. Without this, typing
-                // did nothing until Return was pressed — the only visible
-                // feedback was the (also broken, see SumiFilterDropdown) filter
-                // row, so the whole search page read as unresponsive.
-                .task(id: searchText) {
-                    guard !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !isRequest else { return }
-                    try? await Task.sleep(nanoseconds: 350_000_000)
-                    guard !Task.isCancelled else { return }
-                    commitSearch()
-                }
-                .padding(.horizontal, 40)
-
-                if isAniListDown {
-                    outageNotice
-                        .padding(.horizontal, 40)
-                }
-
-                // Browse: seasons, genres, then trending. Each season word
-                // and genre tile writes the same filter state the dropdowns
-                // hold, so the page turns into those results with the
-                // dropdowns showing what was picked.
-                if isBrowsing {
-                    VStack(alignment: .leading, spacing: 24) {
-                        if showsSeasonFilter {
-                            seasonsSection
-                        }
-                        genresSection
-                    }
                     .padding(.horizontal, 40)
-                    .opacity(isAniListDown ? 0.55 : 1)
 
-                    if !discoverItems.isEmpty {
-                        VStack(alignment: .leading, spacing: 16) {
-                            SumiSectionHeader("Trending")
+                    if isAniListDown {
+                        outageNotice
+                            .padding(.horizontal, 40)
+                    }
+
+                    // Browse: seasons, genres, then trending. Each season word
+                    // and genre tile writes the same filter state the dropdowns
+                    // hold, so the page turns into those results with the
+                    // dropdowns showing what was picked.
+                    if isBrowsing {
+                        VStack(alignment: .leading, spacing: 24) {
+                            if showsSeasonFilter {
+                                seasonsSection
+                            }
+                            genresSection
+                        }
+                        .padding(.horizontal, 40)
+                        .opacity(isAniListDown ? 0.55 : 1)
+
+                        if !discoverItems.isEmpty {
+                            VStack(alignment: .leading, spacing: 16) {
+                                SumiSectionHeader("Trending")
+                                    .padding(.horizontal, 40)
+
+                                LazyVGrid(
+                                    columns: [GridItem(.adaptive(minimum: 165, maximum: 200), spacing: 20, alignment: .top)],
+                                    alignment: .leading,
+                                    spacing: 20
+                                ) {
+                                    ForEach(Array(discoverItems.enumerated()), id: \.element.id) { index, item in
+                                        MediaCard(
+                                            item: item,
+                                            namespace: openingSourceKey == "search-discover:\(item.id)" ? namespace : nil
+                                        ) {
+                                            onSelectMedia(item, "search-discover:\(item.id)")
+                                        }
+                                        .equatable()
+                                        .searchKeyboardRing(results.isEmpty && keyboardIndex == index)
+                                        .id(item.id)
+                                        // Same "a few cards early" pattern as the
+                                        // results grid below — Discover used to
+                                        // just stop at a fixed 24 items with
+                                        // nothing more ever loading.
+                                        .onAppear {
+                                            if index == discoverItems.count - 6 {
+                                                guard hasMoreDiscoverPages, !isLoadingMoreDiscover else { return }
+                                                onLoadMoreDiscover(searchType)
+                                            }
+                                        }
+                                    }
+                                }
                                 .padding(.horizontal, 40)
+                                .opacity(isLoading ? 0.5 : (isAniListDown ? 0.55 : 1))
+                                .animation(.snappy, value: isLoading)
 
+                                if isLoadingMoreDiscover {
+                                    ProgressView()
+                                        .scaleEffect(0.8)
+                                        .tint(SumiTheme.indigo)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 12)
+                                }
+                            }
+                        } else if isLoading {
+                            VStack(alignment: .leading, spacing: 16) {
+                                SumiSectionHeader("Trending")
+                                    .padding(.horizontal, 40)
+
+                                MediaGridSkeleton(count: 12)
+                                    .padding(.horizontal, 40)
+                            }
+                        }
+                    }
+
+                    // Results Count
+                    Group {
+                        if !results.isEmpty {
+                            // One heading for the toggled type: a search covers one
+                            // AniList type at a time, so this is the whole grouping
+                            // the results carry.
+                            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                SumiSectionHeader(resultsHeading, trailing: "\(results.count) results")
+                                // Loose matches for a description are still matches, so
+                                // the page showed them and never said the model could
+                                // read the sentence instead.
+                                if canAsk {
+                                    SumiOutlineButton("Ask Anicat instead") {
+                                        onAsk(searchText.trimmingCharacters(in: .whitespacesAndNewlines))
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 40)
+
+                            // `gap-5` (20pt) both ways, five to six columns wide. The
+                            // adaptive range brackets the poster width the shelves on
+                            // the home page use so a card is the same size in both.
                             LazyVGrid(
                                 columns: [GridItem(.adaptive(minimum: 165, maximum: 200), spacing: 20, alignment: .top)],
                                 alignment: .leading,
                                 spacing: 20
                             ) {
-                                ForEach(Array(discoverItems.enumerated()), id: \.element.id) { index, item in
+                                ForEach(Array(results.enumerated()), id: \.element.id) { index, item in
                                     MediaCard(
                                         item: item,
-                                        namespace: openingSourceKey == "search-discover:\(item.id)" ? namespace : nil
+                                        namespace: openingSourceKey == "search-results:\(item.id)" ? namespace : nil
                                     ) {
-                                        onSelectMedia(item, "search-discover:\(item.id)")
+                                        onSelectMedia(item, "search-results:\(item.id)")
                                     }
                                     .equatable()
-                                    .searchKeyboardRing(results.isEmpty && keyboardIndex == index)
+                                    .searchKeyboardRing(keyboardIndex == index)
                                     .id(item.id)
-                                    // Same "a few cards early" pattern as the
-                                    // results grid below — Discover used to
-                                    // just stop at a fixed 24 items with
-                                    // nothing more ever loading.
+                                    // Firing the next page a few cards before the
+                                    // true end means the next row is already
+                                    // loading by the time the viewer scrolls to
+                                    // it, instead of hitting a dead stop and then
+                                    // a pop-in once the request lands.
                                     .onAppear {
-                                        if index == discoverItems.count - 6 {
-                                            guard hasMoreDiscoverPages, !isLoadingMoreDiscover else { return }
-                                            onLoadMoreDiscover(searchType)
+                                        if index == results.count - 6 {
+                                            loadMore()
                                         }
                                     }
                                 }
@@ -649,112 +722,41 @@ public struct SearchView: View {
                             .padding(.horizontal, 40)
                             .opacity(isLoading ? 0.5 : (isAniListDown ? 0.55 : 1))
                             .animation(.snappy, value: isLoading)
+                            // The first result's id, and deliberately not the
+                            // count: a page appended by `loadMore` leaves the id
+                            // alone, so those rows insert immediately instead of
+                            // fading in under a viewer who is already scrolling.
+                            .animation(.smooth(duration: 0.3), value: results.first?.id ?? -1)
 
-                            if isLoadingMoreDiscover {
+                            if isLoadingMore {
                                 ProgressView()
                                     .scaleEffect(0.8)
                                     .tint(SumiTheme.indigo)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 12)
                             }
-                        }
-                    } else if isLoading {
-                        VStack(alignment: .leading, spacing: 16) {
-                            SumiSectionHeader("Trending")
-                                .padding(.horizontal, 40)
-
+                        } else if isLoading {
                             MediaGridSkeleton(count: 12)
                                 .padding(.horizontal, 40)
+                        } else if isRequest {
+                            // "No titles found for" a sentence would be wrong: Return
+                            // asks it. Preloading the model here hides its first-call
+                            // load while the viewer is still typing.
+                            SumiEmptyState(headline: "Press Return to ask", detail: "Anicat will pick from AniList and from what you have watched.")
+                                .padding(.horizontal, 40)
+                                .task { AskSearch.prewarm() }
+                        } else if asksInstead {
+                            SumiEmptyState(headline: "No title matches that", detail: "Press Return to ask Anicat to find it instead.")
+                                .padding(.horizontal, 40)
+                                .task { AskSearch.prewarm() }
+                        } else if !isAniListDown, !searchText.isEmpty || hasActiveFilters {
+                            SumiEmptyState(headline: searchText.isEmpty ? "No titles found" : "No titles found for \"\(searchText)\"")
+                                .padding(.horizontal, 40)
                         }
                     }
+                    .animation(.smooth, value: results.isEmpty)
+                    .animation(.smooth, value: searchType)
                 }
-
-                // Results Count
-                Group {
-                    if !results.isEmpty {
-                        // One heading for the toggled type: a search covers one
-                        // AniList type at a time, so this is the whole grouping
-                        // the results carry.
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            SumiSectionHeader(resultsHeading, trailing: "\(results.count) results")
-                            // Loose matches for a description are still matches, so
-                            // the page showed them and never said the model could
-                            // read the sentence instead.
-                            if canAsk {
-                                SumiOutlineButton("Ask Anicat instead") {
-                                    onAsk(searchText.trimmingCharacters(in: .whitespacesAndNewlines))
-                                }
-                            }
-                        }
-                        .padding(.horizontal, 40)
-
-                        // `gap-5` (20pt) both ways, five to six columns wide. The
-                        // adaptive range brackets the poster width the shelves on
-                        // the home page use so a card is the same size in both.
-                        LazyVGrid(
-                            columns: [GridItem(.adaptive(minimum: 165, maximum: 200), spacing: 20, alignment: .top)],
-                            alignment: .leading,
-                            spacing: 20
-                        ) {
-                            ForEach(Array(results.enumerated()), id: \.element.id) { index, item in
-                                MediaCard(
-                                    item: item,
-                                    namespace: openingSourceKey == "search-results:\(item.id)" ? namespace : nil
-                                ) {
-                                    onSelectMedia(item, "search-results:\(item.id)")
-                                }
-                                .equatable()
-                                .searchKeyboardRing(keyboardIndex == index)
-                                .id(item.id)
-                                // Firing the next page a few cards before the
-                                // true end means the next row is already
-                                // loading by the time the viewer scrolls to
-                                // it, instead of hitting a dead stop and then
-                                // a pop-in once the request lands.
-                                .onAppear {
-                                    if index == results.count - 6 {
-                                        loadMore()
-                                    }
-                                }
-                            }
-                        }
-                        .padding(.horizontal, 40)
-                        .opacity(isLoading ? 0.5 : (isAniListDown ? 0.55 : 1))
-                        .animation(.snappy, value: isLoading)
-                        // The first result's id, and deliberately not the
-                        // count: a page appended by `loadMore` leaves the id
-                        // alone, so those rows insert immediately instead of
-                        // fading in under a viewer who is already scrolling.
-                        .animation(.smooth(duration: 0.3), value: results.first?.id ?? -1)
-
-                        if isLoadingMore {
-                            ProgressView()
-                                .scaleEffect(0.8)
-                                .tint(SumiTheme.indigo)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 12)
-                        }
-                    } else if isLoading {
-                        MediaGridSkeleton(count: 12)
-                            .padding(.horizontal, 40)
-                    } else if isRequest {
-                        // "No titles found for" a sentence would be wrong: Return
-                        // asks it. Preloading the model here hides its first-call
-                        // load while the viewer is still typing.
-                        SumiEmptyState(headline: "Press Return to ask", detail: "Anicat will pick from AniList and from what you have watched.")
-                            .padding(.horizontal, 40)
-                            .task { AskSearch.prewarm() }
-                    } else if asksInstead {
-                        SumiEmptyState(headline: "No title matches that", detail: "Press Return to ask Anicat to find it instead.")
-                            .padding(.horizontal, 40)
-                            .task { AskSearch.prewarm() }
-                    } else if !isAniListDown, !searchText.isEmpty || hasActiveFilters {
-                        SumiEmptyState(headline: searchText.isEmpty ? "No titles found" : "No titles found for \"\(searchText)\"")
-                            .padding(.horizontal, 40)
-                    }
-                }
-                .animation(.smooth, value: results.isEmpty)
-                .animation(.smooth, value: searchType)
             }
             .padding(.top, 40)
             .padding(.bottom, 32)
@@ -836,7 +838,7 @@ public struct SearchView: View {
                         // No `.id(item.id)` here: the same show sits in
                         // Trending below, and the arrow keys' `scrollTo`
                         // would land on this copy instead of the grid's.
-                        ForEach(seasonalItems) { item in
+                        ForEach(Array(seasonalItems.enumerated()), id: \.element.id) { index, item in
                             MediaCard(
                                 item: item,
                                 namespace: openingSourceKey == "search-seasonal:\(item.id)" ? namespace : nil
@@ -845,6 +847,7 @@ public struct SearchView: View {
                             }
                             .equatable()
                             .frame(width: 165)
+                                .sumiSlideIn(order: index)
                         }
                     }
                     .padding(.vertical, 4)

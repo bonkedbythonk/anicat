@@ -236,7 +236,7 @@ public struct DownloadsView: View {
             SumiSectionHeader("In progress")
             VStack(spacing: 0) {
                 ForEach(queued) { item in
-                    progressRow(item).transition(.opacity)
+                    progressRow(item).sumiTransition(.sumiRow)
                 }
             }
         }
@@ -308,10 +308,10 @@ public struct DownloadsView: View {
             SumiSectionHeader("On this \(Self.deviceName)", trailing: retentionNote)
             VStack(spacing: 0) {
                 ForEach(grouped(offline), id: \.0) { title, rows in
-                    episodeGroup(title, rows).transition(.opacity)
+                    episodeGroup(title, rows).sumiTransition(.sumiRow)
                 }
                 ForEach(groupedChapters, id: \.0) { title, rows in
-                    chapterGroup(title, rows).transition(.opacity)
+                    chapterGroup(title, rows).sumiTransition(.sumiRow)
                 }
             }
         }

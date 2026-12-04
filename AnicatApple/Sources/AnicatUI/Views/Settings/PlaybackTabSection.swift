@@ -81,7 +81,7 @@ struct PlaybackTabSection: View {
     }
 
     var body: some View {
-    VStack(alignment: .leading, spacing: 18) {
+    VStack(alignment: .leading, spacing: 18) { SumiCascade {
         SettingsCard(title: "Subtitles") {
             // The chosen look, at the chosen size, over a stand-in frame
             // with a typeset sign in the corner that does not change. The
@@ -229,6 +229,7 @@ struct PlaybackTabSection: View {
                 SumiSwitch(isOn: $haptics, label: "Haptic feedback")
             }
         }
+    }
     }
     }
 }

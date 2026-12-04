@@ -160,7 +160,22 @@ public final class AppModel {
     }
 
     // Active Navigation
-    public var currentNavSection: SidebarView.NavSection = .upNext
+    public var currentNavSection: SidebarView.NavSection = .upNext {
+        didSet {
+            if currentNavSection != oldValue { navSectionVisit &+= 1 }
+            let order = SidebarView.NavSection.displayOrder(for: appMode)
+            navSectionMovedDown = (order.firstIndex(of: currentNavSection) ?? 0) >= (order.firstIndex(of: oldValue) ?? 0)
+        }
+    }
+    /// Which way the last section switch went down the rail; the section
+    /// transition slides with it. Set here rather than read from an
+    /// `onChange`, which runs after the render that removes the old section
+    /// and so would hand it the previous switch's direction.
+    public private(set) var navSectionMovedDown = true
+    /// Counts section switches, for the section's identity. Keyed on the
+    /// section itself, a quick A -> B -> A found A's leaving copy still
+    /// fading out and reused it: no new arrival, only that fade reversing.
+    public private(set) var navSectionVisit = 0
     public var paletteOpen = false
     public var shortcutsOpen = false
     /// First-launch screen (`OnboardingView`). Shown once, on a launch with

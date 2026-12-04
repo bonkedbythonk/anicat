@@ -185,40 +185,42 @@ public struct ScheduleView: View {
         GeometryReader { viewport in
         ScrollView(.vertical, showsIndicators: true) {
             LazyVStack(alignment: .leading, spacing: SumiTheme.spaceLg) {
-                SumiPageHeader(title: "Schedule", subtitle: timeZoneMeta) {
-                    HStack(spacing: SumiTheme.spaceMd) {
-                        SumiSlashToggle(
-                            [("global", "All"), ("watching", "Watching")],
-                            selection: watchingOnly ? "watching" : "global"
-                        ) { key in
-                            withAnimation(.sumi(.page)) { watchingOnly = key == "watching" }
-                        }
-                        SumiSlashToggle(
-                            [("week", "Days"), ("month", "Month")],
-                            selection: mode
-                        ) { key in
-                            withAnimation(.snappy) { mode = key }
+                SumiCascade {
+                    SumiPageHeader(title: "Schedule", subtitle: timeZoneMeta) {
+                        HStack(spacing: SumiTheme.spaceMd) {
+                            SumiSlashToggle(
+                                [("global", "All"), ("watching", "Watching")],
+                                selection: watchingOnly ? "watching" : "global"
+                            ) { key in
+                                withAnimation(.sumi(.page)) { watchingOnly = key == "watching" }
+                            }
+                            SumiSlashToggle(
+                                [("week", "Days"), ("month", "Month")],
+                                selection: mode
+                            ) { key in
+                                withAnimation(.snappy) { mode = key }
+                            }
                         }
                     }
-                }
-                .padding(.horizontal, SumiTheme.spaceMd)
-
-                if mode == "month" {
-                    CalendarView(
-                        month: $calendarMonth,
-                        // Until the model answers for this month the slots in
-                        // hand are the Days page's month, which would paint
-                        // onto the grid's pad days.
-                        slots: requestedMonth.map { Calendar.current.isDate($0, equalTo: calendarMonth, toGranularity: .month) } == true ? calendarSlots : [],
-                        isLoading: isCalendarLoading,
-                        watchingOnly: watchingOnly,
-                        timeFormat: timeFormat,
-                        onSelectSlot: onSelectSlot
-                    )
                     .padding(.horizontal, SumiTheme.spaceMd)
-                } else {
-                    daysPage
+
+                    if mode == "month" {
+                        CalendarView(
+                            month: $calendarMonth,
+                            // Until the model answers for this month the slots in
+                            // hand are the Days page's month, which would paint
+                            // onto the grid's pad days.
+                            slots: requestedMonth.map { Calendar.current.isDate($0, equalTo: calendarMonth, toGranularity: .month) } == true ? calendarSlots : [],
+                            isLoading: isCalendarLoading,
+                            watchingOnly: watchingOnly,
+                            timeFormat: timeFormat,
+                            onSelectSlot: onSelectSlot
+                        )
                         .padding(.horizontal, SumiTheme.spaceMd)
+                    } else {
+                        daysPage
+                            .padding(.horizontal, SumiTheme.spaceMd)
+                    }
                 }
             }
             .padding(.horizontal, 40 - SumiTheme.spaceMd)

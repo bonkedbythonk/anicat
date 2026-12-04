@@ -25,10 +25,11 @@ struct CharactersTabSection: View {
                     trailing: "\(characters.count) \(tracksOnAniList ? "characters" : "people")"
                 )
                 LazyVGrid(columns: columns, spacing: 12) {
-                    ForEach(characters) { character in
+                    ForEach(Array(characters.enumerated()), id: \.element.id) { index, character in
                         CharacterCastCard(character: character) {
                             onSelectCharacter(character.id)
                         }
+                        .sumiRise(order: index + 1)
                     }
                 }
             }
@@ -123,6 +124,7 @@ struct RelatedTabSection: View {
                         relations: relations,
                         onSelectMediaId: onSelectMediaId
                     )
+                    .sumiRise(order: 0)
                 }
                 if !recommendations.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
@@ -132,11 +134,12 @@ struct RelatedTabSection: View {
                         )
                         ScrollView(.horizontal, showsIndicators: false) {
                             LazyHStack(alignment: .top, spacing: 20) {
-                                ForEach(recommendations) { rec in
+                                ForEach(Array(recommendations.enumerated()), id: \.element.id) { index, rec in
                                     MediaDetailView.RecommendationCardView(rec: rec) {
                                         onSelectMediaId?(rec.id, rec.title, rec.coverURL, AppModel.isMangaFormat(rec.format))
                                     }
                                     .frame(width: 132)
+                                    .sumiRise(order: index + 1, distance: 14)
                                 }
                             }
                             .padding(.bottom, 4)
@@ -172,25 +175,27 @@ struct AboutTabSection: View {
     var body: some View {
         HStack(alignment: .top, spacing: 40) {
             VStack(alignment: .leading, spacing: 18) {
-                if let tagline = cinemaExtras?.tagline, !tagline.isEmpty {
-                    Text(tagline)
-                        .font(.system(size: 14, weight: .medium))
-                        .italic()
-                        .foregroundColor(SumiTheme.foreground.opacity(0.85))
-                }
-                synopsis
-                if hasTrailer {
-                    trailerCard
-                }
-                if let gallery = cinemaExtras?.gallery, !gallery.isEmpty {
-                    CinemaStillsShelf(gallery: gallery)
-                }
-                if tracksOnAniList && !discussions.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        SumiSectionHeader("Discussion", trailing: "AniList forum")
-                        ForEach(discussions) { thread in
-                            MediaDetailView.DiscussionRowView(thread: thread) {
-                                onSelectThread(thread.id)
+                SumiCascade {
+                    if let tagline = cinemaExtras?.tagline, !tagline.isEmpty {
+                        Text(tagline)
+                            .font(.system(size: 14, weight: .medium))
+                            .italic()
+                            .foregroundColor(SumiTheme.foreground.opacity(0.85))
+                    }
+                    synopsis
+                    if hasTrailer {
+                        trailerCard
+                    }
+                    if let gallery = cinemaExtras?.gallery, !gallery.isEmpty {
+                        CinemaStillsShelf(gallery: gallery)
+                    }
+                    if tracksOnAniList && !discussions.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            SumiSectionHeader("Discussion", trailing: "AniList forum")
+                            ForEach(discussions) { thread in
+                                MediaDetailView.DiscussionRowView(thread: thread) {
+                                    onSelectThread(thread.id)
+                                }
                             }
                         }
                     }
@@ -297,25 +302,29 @@ struct AboutTabSection: View {
 
     private var aniListFacts: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let formatText { DetailFactRow(label: "Format") { Text(formatText) } }
-            if let statusWord { DetailFactRow(label: "Status") { Text(statusWord) } }
-            if let year = details.year { DetailFactRow(label: "Year") { Text(String(year)) } }
-            if let count = details.episodeCount, count > 0 {
-                DetailFactRow(label: isMangaMedia ? "Chapters" : "Episodes") { Text("\(count)") }
-            }
-            studioFact
-            if !details.genres.isEmpty {
-                DetailFactRow(label: "Genres") { Text(details.genres.joined(separator: ", ")) }
-            }
-            if let romaji = details.romajiTitle, !romaji.isEmpty, romaji != details.title {
-                DetailFactRow(label: "Also known as") { Text(romaji) }
-            }
-            if let score = details.averageScore, score > 0 {
-                DetailFactRow(label: "Score") { Text(String(format: "%.1f average", Double(score) / 10)) }
-            }
-            if let mine = details.userScore, mine > 0 {
-                DetailFactRow(label: "Your score") {
-                    Text(mine.rounded() == mine ? String(Int(mine)) : String(format: "%.1f", mine))
+            SumiCascade {
+                if let formatText { DetailFactRow(label: "Format") { Text(formatText) } }
+                if let statusWord { DetailFactRow(label: "Status") { Text(statusWord) } }
+                if let year = details.year { DetailFactRow(label: "Year") { Text(String(year)) } }
+                if let count = details.episodeCount, count > 0 {
+                    DetailFactRow(label: isMangaMedia ? "Chapters" : "Episodes") { Text("\(count)") }
+                }
+                studioFact
+                if !details.genres.isEmpty {
+                    DetailFactRow(label: "Genres") {
+                        SumiTitleReveal(details.genres.joined(separator: ", ")).id(details.id)
+                    }
+                }
+                if let romaji = details.romajiTitle, !romaji.isEmpty, romaji != details.title {
+                    DetailFactRow(label: "Also known as") { Text(romaji) }
+                }
+                if let score = details.averageScore, score > 0 {
+                    DetailFactRow(label: "Score") { Text(String(format: "%.1f average", Double(score) / 10)) }
+                }
+                if let mine = details.userScore, mine > 0 {
+                    DetailFactRow(label: "Your score") {
+                        Text(mine.rounded() == mine ? String(Int(mine)) : String(format: "%.1f", mine))
+                    }
                 }
             }
         }

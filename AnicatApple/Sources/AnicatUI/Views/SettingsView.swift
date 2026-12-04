@@ -117,6 +117,10 @@ public struct SettingsView: View {
                         )
                     }
                 }
+                // Each tab a fresh arrival, so its cards rise in order. The
+                // old pane still leaves at once (below), never cross-fading.
+                .sumiArrivalScope()
+                .id(selectedTab)
                 .padding(.horizontal, 40)
                 .padding(.vertical, 20)
                 // The tab bar changes selection inside `withAnimation`, and

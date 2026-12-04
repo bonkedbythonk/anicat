@@ -13,7 +13,7 @@ struct SharingTabSection: View {
     @State private var pairedCount = RemoteHost.pairedDevices().count
 
     var body: some View {
-    VStack(alignment: .leading, spacing: 18) {
+    VStack(alignment: .leading, spacing: 18) { SumiCascade {
         SettingsCard(title: "Remote control") {
             SettingField(
                 label: "Let an iPhone on this Wi-Fi control this Mac",
@@ -38,6 +38,7 @@ struct SharingTabSection: View {
                 .disabled(pairedCount == 0)
             }
         }
+    }
     }
     .onAppear { pairedCount = RemoteHost.pairedDevices().count }
     }

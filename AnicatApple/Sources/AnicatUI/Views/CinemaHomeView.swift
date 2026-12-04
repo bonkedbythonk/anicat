@@ -68,45 +68,47 @@ struct CinemaHomeView: View {
         GeometryReader { viewport in
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                if page == .films || page == .series {
-                    SumiPageHeader(title: page == .films ? "Films" : "Series")
-                }
-                if showsSearchField { searchField }
-
-                if page == .search {
-                    if !isSearching { filterRow }
-                    resultsGrid
-                } else if page == .films || page == .series {
-                    ForEach(shelves) { shelf in
-                        shelfRow(shelf)
+                SumiCascade {
+                    if page == .films || page == .series {
+                        SumiPageHeader(title: page == .films ? "Films" : "Series")
                     }
-                    if !model.cinemaSearchResults.isEmpty {
+                    if showsSearchField { searchField }
+
+                    if page == .search {
+                        if !isSearching { filterRow }
                         resultsGrid
-                    }
-                } else if page == .home, !model.cinemaUpNext.isEmpty {
-                    upNext(title: "Up Next")
-                    ForEach(shelves) { shelf in
-                        shelfRow(shelf)
-                    }
-                } else if page == .watching {
-                    watching
-                } else if shelves.isEmpty {
-                    if model.isCinemaLoading {
-                        MediaRowSkeleton(title: "Trending Films")
-                        MediaRowSkeleton(title: "Trending Series")
+                    } else if page == .films || page == .series {
+                        ForEach(shelves) { shelf in
+                            shelfRow(shelf)
+                        }
+                        if !model.cinemaSearchResults.isEmpty {
+                            resultsGrid
+                        }
+                    } else if page == .home, !model.cinemaUpNext.isEmpty {
+                        upNext(title: "Up Next")
+                        ForEach(shelves) { shelf in
+                            shelfRow(shelf)
+                        }
+                    } else if page == .watching {
+                        watching
+                    } else if shelves.isEmpty {
+                        if model.isCinemaLoading {
+                            MediaRowSkeleton(title: "Trending Films")
+                            MediaRowSkeleton(title: "Trending Series")
+                        } else {
+                            emptyState
+                        }
                     } else {
-                        emptyState
+                        ForEach(shelves) { shelf in
+                            shelfRow(shelf)
+                        }
                     }
-                } else {
-                    ForEach(shelves) { shelf in
-                        shelfRow(shelf)
-                    }
-                }
 
-                // Every row above is TMDB's data, and their terms ask for the
-                // mark wherever it is shown -- not only on a settings page.
-                TMDBAttribution()
-                    .padding(.top, 8)
+                    // Every row above is TMDB's data, and their terms ask for the
+                    // mark wherever it is shown -- not only on a settings page.
+                    TMDBAttribution()
+                        .padding(.top, 8)
+                }
             }
             .padding(.horizontal, SumiTheme.spaceLg)
             // 40 on top as `SumiPage` has it: at 24 the first row (the media
@@ -315,9 +317,10 @@ struct CinemaHomeView: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 16) {
-                    ForEach(shelf.items) { item in
+                    ForEach(Array(shelf.items.enumerated()), id: \.element.id) { index, item in
                         card(item, shelf: shelf.id)
                             .frame(width: 180)
+                            .sumiSlideIn(order: index)
                     }
                 }
                 .padding(.vertical, 4)

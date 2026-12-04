@@ -8,7 +8,7 @@ import UIKit
 
 // MARK: - Motion kinds
 
-/// The four movements the app makes. Naming the *occasion* rather than a
+/// The movements the app makes. Naming the *occasion* rather than a
 /// curve is the point: a call site says what it is animating and this file
 /// stays the only place that decides how, including whether it moves at all.
 public enum SumiMotion: Sendable {
@@ -27,6 +27,11 @@ public enum SumiMotion: Sendable {
     /// vibrating before it went into place. Arriving somewhere it already
     /// was does not want a bounce.
     case morphReturn
+    /// Something new coming onto the screen: a section, an overlay, a row,
+    /// a loaded poster, a line of text. A spring with a little settle at the
+    /// end, which is what tells an arrival from a fade. Not `morph`: that one
+    /// carries a thrown poster across the window and is tuned for travel.
+    case arrive
 }
 
 // MARK: - Policy
@@ -160,6 +165,8 @@ public extension Animation {
             return .spring(response: 0.30 * scale, dampingFraction: 0.82)
         case .morph:
             return .spring(response: 0.38 * scale, dampingFraction: 0.86)
+        case .arrive:
+            return .spring(response: 0.42 * scale, dampingFraction: 0.8)
         case .morphReturn:
             // Deliberately shorter than `RootView.detailFadeOut` (0.26), not
             // equal to it. The poster travels inside the page that fade is
@@ -208,5 +215,63 @@ public extension View {
         } else {
             self.background(material)
         }
+    }
+}
+
+// MARK: - House transitions
+
+/// The app's one way of making things arrive. Everything that used to be a
+/// bare `.transition(.opacity)` names its occasion here instead, so the
+/// style lives in this file and a call site only says what it is.
+///
+/// Every removal is a plain fade. An overlay or page that shrank on its way
+/// out fought the detail page morphing back underneath it (see
+/// `RootView`'s detail transition), and a leaving view never needs to be
+/// looked at.
+public extension AnyTransition {
+    /// A rail section replacing another: the new one comes from the
+    /// direction of travel down the rail, so two clicks in a row read as
+    /// moving through a list rather than as one picture swapped for another.
+    /// The old one only fades, by the rule above: a sidebar click from an
+    /// open page sends its poster back to a card in that section.
+    static func sumiSection(movingDown: Bool) -> AnyTransition {
+        .asymmetric(insertion: .offset(y: movingDown ? 24 : -24).combined(with: .opacity), removal: .opacity)
+    }
+
+    /// A sheet, dialog or full-window overlay coming up over the page.
+    static var sumiOverlay: AnyTransition {
+        .asymmetric(insertion: .scale(scale: 0.94).combined(with: .opacity), removal: .opacity)
+    }
+
+    /// A row, group or card joining a list.
+    static var sumiRow: AnyTransition {
+        .asymmetric(insertion: .offset(y: 10).combined(with: .opacity), removal: .opacity)
+    }
+
+    /// A loaded image replacing its placeholder: it settles from slightly
+    /// large, which is what makes a shelf filling in read as arriving rather
+    /// than as a grey box changing colour. Only through
+    /// `CachedAsyncImage(settles:)`, whose callers clip.
+    static var sumiImage: AnyTransition {
+        .asymmetric(insertion: .scale(scale: 1.04).combined(with: .opacity), removal: .opacity)
+    }
+}
+
+public extension View {
+    /// A list row's arrival, delayed by its position so a list fills in
+    /// top to bottom. Capped at eight steps: a 40-row list at 30 ms each
+    /// would still be arriving a second and a quarter after the click.
+    func sumiRowTransition(index: Int) -> some View {
+        let delay = Double(min(index, 8)) * 0.03 * MotionPolicy.slowMotion
+        // Removal is `.identity`: an animation attached to a transition also
+        // times its removal, so on a season switch the old rows lingered
+        // with the same delays, still taking space in the stack, and the new
+        // ones arrived below them before the list jumped up.
+        return transition(
+            MotionPolicy.reduce ? .opacity : .asymmetric(
+                insertion: AnyTransition.offset(y: 10).combined(with: .opacity).animation(.sumi(.arrive).delay(delay)),
+                removal: .identity
+            )
+        )
     }
 }

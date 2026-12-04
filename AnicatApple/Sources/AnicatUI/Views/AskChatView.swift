@@ -21,6 +21,7 @@ struct AskChatView: View {
                         .font(.sumiHeading(size: 19, weight: .semibold))
                         .tracking(-0.3)
                         .foregroundColor(SumiTheme.foreground)
+                        .sumiRoll()
                     Spacer()
                     // Not mid-reply: that reply would go on writing the names it
                     // resolved into the chat this just emptied.

@@ -245,6 +245,7 @@ public struct UpNextQueueView: View {
                                                 .fill(SumiTheme.indigo)
                                                 .scaleEffect(x: pct, y: 1, anchor: .leading)
                                                 .animation(.smooth, value: pct)
+                                                .sumiGrow()
                                         }
                                         .frame(height: 3)
                                     }
@@ -408,6 +409,7 @@ public struct UpNextQueueView: View {
                                     Rectangle()
                                         .fill(SumiTheme.indigo)
                                         .scaleEffect(x: pct, y: 1, anchor: .leading)
+                                        .sumiGrow()
                                 }
                                 .frame(height: 3)
                             }
@@ -833,9 +835,10 @@ struct UpNextContinueShelf: View {
             SumiSectionHeader("Continue", trailing: "\(entries.count) in progress")
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 16) {
-                    ForEach(entries) { entry in
+                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                         UpNextContinueCard(entry: entry, onSelect: { onSelect(entry) }, onPlay: { onPlay(entry) })
                             .frame(width: 180)
+                            .sumiSlideIn(order: index)
                     }
                 }
                 .padding(.vertical, 4)

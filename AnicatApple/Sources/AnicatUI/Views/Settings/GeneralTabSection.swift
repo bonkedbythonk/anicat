@@ -16,7 +16,7 @@ struct GeneralTabSection: View {
     @State private var themeStore = ThemeStore.shared
 
     var body: some View {
-    VStack(alignment: .leading, spacing: 18) {
+    VStack(alignment: .leading, spacing: 18) { SumiCascade {
         SettingsCard(title: "Skin") {
             ThemePicker()
 
@@ -67,6 +67,7 @@ struct GeneralTabSection: View {
                 }
             }
         }
+    }
     }
     }
 }

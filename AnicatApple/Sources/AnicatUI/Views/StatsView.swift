@@ -67,6 +67,9 @@ public struct StatsView: View {
     let onLoad: () -> Void
     let onSelectTitle: (Int64, String?, FfiCatalog) -> Void
     let onResolveTitle: (Int64) -> Void
+    /// Zero until the summary first appears, then the real figures: the
+    /// numbers roll up and the month bars grow from the axis once, on arrival.
+    @State private var countedIn = MotionPolicy.reduce
 
     public init(
         stats: FfiWatchStats?,
@@ -107,21 +110,23 @@ public struct StatsView: View {
         GeometryReader { viewport in
         ScrollView(.vertical, showsIndicators: true) {
             VStack(alignment: .leading, spacing: SumiTheme.spaceLg) {
-                header
+                SumiCascade {
+                    header
 
-                if let stats, stats.episodesWatched > 0 || stats.totalWatchSeconds > 0 {
-                    let months = monthHours(stats)
-                    summary(stats, months: months)
-                    monthChart(months)
-                    habitCard(stats)
-                    topTitlesCard(stats)
-                    yearInReviewCard(stats)
-                } else {
-                    SumiEmptyState(
-                        headline: "No watch history yet",
-                        detail: "Everything on this page comes from the local registry, so it fills in as you watch — no sign-in required."
-                    )
-                    .padding(.top, 40)
+                    if let stats, stats.episodesWatched > 0 || stats.totalWatchSeconds > 0 {
+                        let months = monthHours(stats)
+                        summary(stats, months: months)
+                        monthChart(months)
+                        habitCard(stats)
+                        topTitlesCard(stats)
+                        yearInReviewCard(stats)
+                    } else {
+                        SumiEmptyState(
+                            headline: "No watch history yet",
+                            detail: "Everything on this page comes from the local registry, so it fills in as you watch — no sign-in required."
+                        )
+                        .padding(.top, 40)
+                    }
                 }
             }
             // The page gutters and column every other section uses; at 24pt
@@ -171,9 +176,9 @@ public struct StatsView: View {
     /// are a rolling 365 days, and in March "this year" would claim ten
     /// months of last year's watching.
     private func summary(_ stats: FfiWatchStats, months: [MonthHours]) -> some View {
-        let hours = Double(stats.totalWatchSeconds) / 3600
+        let hours = countedIn ? Double(stats.totalWatchSeconds) / 3600 : 0
         let hoursText = hours < 10 ? String(format: "%.1f", hours) : String(format: "%.0f", hours)
-        let titles = Int(stats.titlesStarted)
+        let titles = countedIn ? Int(stats.titlesStarted) : 0
         let busiest = months.max(by: { $0.hours < $1.hours }).flatMap { $0.hours > 0 ? $0.month : nil }
         let accent = { (text: String) in Text(text).bold().foregroundStyle(SumiTheme.indigo) }
         let tail = busiest.map { ", most of it in \($0.formatted(.dateTime.month(.wide)))." } ?? "."
@@ -181,13 +186,18 @@ public struct StatsView: View {
             .font(.system(size: 17))
             .foregroundStyle(SumiTheme.foreground)
             .fixedSize(horizontal: false, vertical: true)
+            .contentTransition(.numericText())
+            .onAppear {
+                guard !countedIn else { return }
+                withAnimation(.sumi(.arrive).delay(0.1 * MotionPolicy.slowMotion)) { countedIn = true }
+            }
     }
 
     private func monthChart(_ months: [MonthHours]) -> some View {
         Chart(months) { month in
             BarMark(
                 x: .value("Month", month.month, unit: .month),
-                y: .value("Hours", month.hours)
+                y: .value("Hours", countedIn ? month.hours : 0)
             )
             .foregroundStyle(SumiTheme.indigo.opacity(0.7))
             .cornerRadius(2)

@@ -95,6 +95,8 @@ struct HeaderActionBar: View {
                 Button(action: onToggleFavourite) {
                     Image(anicat: isFavourite ? "heart.fill" : "heart")
                         .foregroundColor(isFavourite ? SumiTheme.favourite : SumiTheme.muted)
+                        .contentTransition(.symbolEffect(.replace))
+                        .symbolEffect(.bounce, value: isFavourite)
                 }
                 .sumiSecondaryButton()
                 .controlSize(.extraLarge)

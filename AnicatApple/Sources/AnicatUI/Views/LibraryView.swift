@@ -20,6 +20,15 @@ public struct LibraryView: View {
     /// the toggle would show nothing chosen.
     @AppStorage("anicat_library_layout") private var layout: String = "grid"
     @State private var sort: SortKey = .updated
+    /// The list on screen and the tab it belongs to. Held apart from `items`
+    /// because a tab click changes `status` long before the new list lands:
+    /// keyed on `status`, the old cards slid out and then slid straight back
+    /// in still showing the old tab, and only then swapped.
+    @State private var shownKey = ""
+    @State private var shownItems: [MediaCard.Item] = []
+    /// The last grid slot that stays across the latest tab switch; see
+    /// `SumiPosterGrid.keptSlot`.
+    @State private var keptSlot = 0
 
     public init(
         items: [MediaCard.Item],
@@ -73,7 +82,8 @@ public struct LibraryView: View {
     }
 
     private var sortedItems: [MediaCard.Item] {
-        switch sort {
+        let items = shownItems
+        return switch sort {
         case .updated: items
         case .title: items.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
         // By count, not fraction: an airing title has no total to divide by.
@@ -125,6 +135,7 @@ public struct LibraryView: View {
                         namespace: namespace,
                         openingSourceKey: openingSourceKey,
                         shelfKey: "library",
+                        keptSlot: keptSlot,
                         onSelect: onSelect
                     )
                     .opacity(isLoading ? 0.5 : 1)
@@ -133,6 +144,25 @@ public struct LibraryView: View {
                     LibraryList(items: sortedItems, isManga: isManga, onSelect: onSelect)
                         .opacity(isLoading ? 0.5 : 1)
                         .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                }
+            }
+            .onChange(of: items, initial: true) { _, newItems in
+                let key = "\(mediaType)/\(status)"
+                guard !shownKey.isEmpty, key != shownKey else {
+                    shownKey = key
+                    shownItems = newItems
+                    return
+                }
+                // The kept slot first, in its own update: a leaving view
+                // keeps the transition of its last render, so set together
+                // with the items the new slots would grow out of the
+                // previous switch's slot.
+                keptSlot = max(min(shownItems.count, newItems.count) - 1, 0)
+                Task { @MainActor in
+                    withAnimation(.sumi(.arrive)) {
+                        shownKey = key
+                        shownItems = newItems
+                    }
                 }
             }
             .animation(.snappy, value: isLoading)

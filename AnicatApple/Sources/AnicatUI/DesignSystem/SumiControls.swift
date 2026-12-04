@@ -33,6 +33,7 @@ public struct SumiPageHeader<Trailing: View>: View {
                         .tracking(-0.3)
                         .foregroundColor(SumiTheme.foreground)
                         .textCase(isHud ? .uppercase : nil)
+                        .sumiRoll()
                     if let scope {
                         SumiPageScopeToggle(scope: scope)
                     }
@@ -46,6 +47,7 @@ public struct SumiPageHeader<Trailing: View>: View {
                 if let subtitle {
                     Text(subtitle)
                         .sumiTabularMono(size: 11.5)
+                        .sumiRise(order: 1)
                         .foregroundColor(SumiTheme.muted)
                         .contentTransition(.numericText())
                         .animation(.sumiSpring, value: subtitle)
@@ -453,20 +455,85 @@ public struct SumiPosterGrid: View {
     // the same screen — see `AppModel.openingDetailSourceKey`.
     let openingSourceKey: String?
     let shelfKey: String
+    /// The Library's tab switch: the last slot that stays across it. Given,
+    /// cards are keyed by slot instead of by show, so a slot that exists on
+    /// both tabs keeps its place and swaps its poster, slots the new tab
+    /// adds grow out of this one, and slots it drops fade out last first.
+    let keptSlot: Int?
     let onSelect: (MediaCard.Item) -> Void
+    @State private var gridWidth: CGFloat = 0
+    @State private var cardHeight: CGFloat = 0
 
     public init(
         items: [MediaCard.Item],
         namespace: Namespace.ID? = nil,
         openingSourceKey: String? = nil,
         shelfKey: String = "grid",
+        keptSlot: Int? = nil,
         onSelect: @escaping (MediaCard.Item) -> Void
     ) {
         self.items = items
         self.namespace = namespace
         self.openingSourceKey = openingSourceKey
         self.shelfKey = shelfKey
+        self.keptSlot = keptSlot
         self.onSelect = onSelect
+    }
+
+    // The grid's own item: 165pt minimum, 20pt spacing.
+    private var columns: Int { max(1, Int((gridWidth + 20) / 185)) }
+
+    /// How far slot `index` sits from slot `from`, for a card that grows
+    /// out of or folds into it.
+    private func travel(from: Int, to index: Int) -> CGSize {
+        let pitchX = (gridWidth - 20 * CGFloat(columns - 1)) / CGFloat(columns) + 20
+        let pitchY = cardHeight + 20
+        return CGSize(
+            width: CGFloat(from % columns - index % columns) * pitchX,
+            height: CGFloat(from / columns - index / columns) * pitchY
+        )
+    }
+
+    private func card(_ item: MediaCard.Item, index: Int) -> some View {
+        MediaCard(
+            item: item,
+            namespace: openingSourceKey == "\(shelfKey):\(item.id)" ? namespace : nil
+        ) { onSelect(item) }
+        // As on the shelves and in Search: without it every card in
+        // the grid re-ran its body on each body of the grid's parent.
+        .equatable()
+        .sumiRise(order: index, distance: 14)
+    }
+
+    private func slot(_ index: Int, kept: Int) -> some View {
+        let item = items[index]
+        let path = travel(from: kept, to: index)
+        let grown = AnyTransition.offset(path).combined(with: .scale(scale: 0.6)).combined(with: .opacity)
+        return ZStack {
+            // Keyed by show inside the slot, so a swap cross-fades the two
+            // posters in place instead of rewriting the card's text under
+            // the old picture.
+            card(item, index: index)
+                .id(item.id)
+                .sumiTransition(.asymmetric(insertion: .scale(scale: 0.92).combined(with: .opacity), removal: .opacity))
+        }
+        .background {
+            if index == 0 {
+                GeometryReader { proxy in
+                    Color.clear.onAppear { cardHeight = proxy.size.height }
+                        .onChange(of: proxy.size.height) { _, height in cardHeight = height }
+                }
+            }
+        }
+        .sumiTransition(.asymmetric(
+            insertion: grown.animation(.sumi(.arrive).delay(Double(min(max(index - kept - 1, 0), 16)) * 0.045 * MotionPolicy.slowMotion)),
+            // Each dropped card fades where it sits, last card first. Folded
+            // into the last kept slot instead, they all piled onto one
+            // card and vanished there.
+            removal: AnyTransition.scale(scale: 0.85).combined(with: .opacity)
+                .animation(.easeIn(duration: 0.25 * MotionPolicy.slowMotion)
+                    .delay(Double(min(items.count - 1 - index, 16)) * 0.03 * MotionPolicy.slowMotion))
+        ))
     }
 
     public var body: some View {
@@ -475,16 +542,17 @@ public struct SumiPosterGrid: View {
             alignment: .leading,
             spacing: 20
         ) {
-            ForEach(items) { item in
-                MediaCard(
-                    item: item,
-                    namespace: openingSourceKey == "\(shelfKey):\(item.id)" ? namespace : nil
-                ) { onSelect(item) }
-                // As on the shelves and in Search: without it every card in
-                // the grid re-ran its body on each body of the grid's parent.
-                .equatable()
+            if let keptSlot {
+                ForEach(items.indices, id: \.self) { index in
+                    slot(index, kept: keptSlot)
+                }
+            } else {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    card(item, index: index)
+                }
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
     }
 }
 
@@ -512,7 +580,7 @@ public struct SumiPage<Content: View>: View {
         GeometryReader { viewport in
             ScrollView(.vertical, showsIndicators: true) {
                 VStack(alignment: .leading, spacing: 20) {
-                    content()
+                    SumiCascade { content() }
                 }
                 // 40pt is a window gutter; on a 402pt phone it left 322pt for
                 // the person pages' grids, one column of a 190pt-minimum grid.

@@ -48,7 +48,7 @@ struct MaintenanceTabSection: View {
     @State private var showsOnboardingDialog = false
 
     var body: some View {
-    VStack(alignment: .leading, spacing: 18) {
+    VStack(alignment: .leading, spacing: 18) { SumiCascade {
         SettingsCard(title: "Updates") {
             // Read from the bundle, not typed here: the string said 1.0.0
             // for months after the version moved on, and the commit is what
@@ -243,6 +243,7 @@ struct MaintenanceTabSection: View {
             // a courtesy line: the mark and the wording are both theirs.
             TMDBAttribution()
         }
+    }
     }
     }
 }

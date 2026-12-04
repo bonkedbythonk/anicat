@@ -191,8 +191,9 @@ public struct RootView: View {
                     ZStack {
                         sectionContent
                             .environment(\.sumiPageScope, pageScope)
-                            .id(model.currentNavSection)
-                            .transition(.opacity)
+                            .sumiArrivalScope()
+                            .id(model.navSectionVisit)
+                            .sumiTransition(.sumiSection(movingDown: model.navSectionMovedDown))
                             .zIndex(1)
                             .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
                             .allowsHitTesting(model.selectedMediaDetails == nil)
@@ -211,7 +212,13 @@ public struct RootView: View {
                             // mid-flight is what the morph is measuring
                             // against.
                             .scaleEffect(isFeedPushedBack ? 0.97 : 1)
-                            .opacity(isFeedPushedBack ? 0.8 : 1)
+                            .opacity(isFeedPushedBack || isFeedDimmed ? 0.8 : 1)
+                            // A shelf open cannot scale the feed (see above),
+                            // so it settles back into focus instead: blur and
+                            // dimming change no geometry, and the card the
+                            // poster flies home to stays where the morph
+                            // measured it.
+                            .blur(radius: isFeedDimmed ? 6 : 0)
                             // Its own curve, and a bounce-free one. Left to
                             // ride the enclosing transaction it took
                             // `.sumi(.morph)`, whose 0.86 damping is
@@ -236,6 +243,12 @@ public struct RootView: View {
                                     : .easeInOut(duration: Self.detailFadeOut),
                                 value: isFeedPushedBack
                             )
+                            .animation(
+                                isFeedDimmed
+                                    ? .sumi(.page)
+                                    : .easeInOut(duration: Self.detailFadeOut),
+                                value: isFeedDimmed
+                            )
 
                         // The detail page replaces the section, inside the
                         // content column. It is not a window-wide overlay: the
@@ -254,12 +267,13 @@ public struct RootView: View {
                         // spoilers.
                         if let page = model.personPageStack.last {
                             PersonPageView(model: model)
+                                .sumiArrivalScope()
                                 .id(page.id)
                                 .transition(.opacity)
                                 .zIndex(3)
                         }
                     }
-                    .animation(.smooth(duration: 0.2), value: model.currentNavSection)
+                    .animation(.sumi(.arrive), value: model.currentNavSection)
                     // No `.animation(value: selectedMediaDetails != nil)` here.
                     // It covered the whole stack, so the feed's push-back was
                     // animated twice over -- once by its own curve and once by
@@ -329,7 +343,7 @@ public struct RootView: View {
                     }
                 }
                 .zIndex(50)
-                .transition(.opacity)
+                .sumiTransition(.sumiOverlay)
             }
 
             // First launch. Above everything: nothing underneath is
@@ -337,7 +351,7 @@ public struct RootView: View {
             if model.onboardingOpen {
                 OnboardingView(model: model)
                     .zIndex(80)
-                    .transition(.opacity)
+                    .sumiTransition(.sumiOverlay)
             }
 
 
@@ -444,7 +458,7 @@ public struct RootView: View {
             // session while that section's sheet was nowhere on screen.
             if model.novelReaderOpen {
                 SyosetuReaderView(model: model)
-                    .transition(.opacity)
+                    .sumiTransition(.sumiOverlay)
                     .zIndex(31)
             }
 
@@ -484,7 +498,7 @@ public struct RootView: View {
                         }
                     }
                 )
-                .transition(.opacity)
+                .sumiTransition(.sumiOverlay)
                 .zIndex(35)
             }
 
@@ -546,7 +560,10 @@ public struct RootView: View {
                         dismissError()
                     }
                 }
-                .transition(.opacity.combined(with: .offset(y: 8)))
+                .sumiTransition(.asymmetric(
+                    insertion: .offset(y: 16).combined(with: .scale(scale: 0.96)).combined(with: .opacity),
+                    removal: .opacity
+                ))
                 .zIndex(60)
             }
 
@@ -624,7 +641,10 @@ public struct RootView: View {
                             status: model.playerController.resolveStatus,
                             onCancel: { model.cancelResolve() }
                         )
-                        .transition(.opacity)
+                        .sumiTransition(.asymmetric(
+                            insertion: .offset(y: -12).combined(with: .opacity),
+                            removal: .opacity
+                        ))
                     }
                     Spacer()
                 }
@@ -920,6 +940,9 @@ public struct RootView: View {
                         openDetailFor(id: item.id, title: item.title, coverURL: item.coverImageURL, isManga: false)
                     }
                 )
+                // Ask and Search swap inside one section, which arrived once;
+                // without their own window neither played on the swap.
+                .sumiArrivalScope()
             } else {
             SearchView(
                 searchText: $model.searchQuery,
@@ -969,6 +992,7 @@ public struct RootView: View {
                 seasonalItems: model.seasonalItems,
                 isAniListDown: model.isAniListDown
             )
+            .sumiArrivalScope()
             }
         case .settings:
             AppSettingsPane(model: model)
@@ -1309,6 +1333,7 @@ public struct RootView: View {
                             restoredTab: model.restoredDetailTab,
                             onTabChanged: { model.currentDetailTab = $0 }
                         )
+                        .sumiArrivalScope()
                         .id(details.id)
                         .sumiTransition(detailTransition)
                         .zIndex(2)
@@ -1397,7 +1422,11 @@ public struct RootView: View {
         // which is long enough to read as receding and still short enough
         // that the overlap never becomes a dissolve.
         let arrive = AnyTransition.opacity.animation(.easeOut(duration: 0.14 * MotionPolicy.slowMotion))
-        let leave = AnyTransition.opacity.animation(.easeInOut(duration: Self.detailFadeOut))
+        // The page's text and tabs sink as it goes (`sumiDepart`), on the
+        // same curve as the fade so they are gone on the same frame.
+        let leave = AnyTransition.opacity
+            .combined(with: .modifier(active: SumiDeparting(true), identity: SumiDeparting(false)))
+            .animation(.easeInOut(duration: Self.detailFadeOut))
         guard model.openingDetailSourceKey == nil else {
             return .asymmetric(insertion: arrive, removal: leave)
         }
@@ -1433,6 +1462,13 @@ public struct RootView: View {
     /// Never under Reduce Motion: the setting is read live from the
     /// environment rather than through `MotionPolicy`, whose cached flag a
     /// view body does not re-read when the system setting changes.
+    /// The shelf-open counterpart of `isFeedPushedBack`.
+    private var isFeedDimmed: Bool {
+        !reduceMotionForPushBack
+            && model.selectedMediaDetails != nil
+            && model.openingDetailSourceKey != nil
+    }
+
     private var isFeedPushedBack: Bool {
         !reduceMotionForPushBack
             && model.selectedMediaDetails != nil

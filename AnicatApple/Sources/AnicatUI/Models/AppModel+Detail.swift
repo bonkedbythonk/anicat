@@ -991,3 +991,22 @@ extension AppModel {
         return true
     }
 }
+
+/// How far the trackpad back-swipe has pulled the detail page aside. Its own
+/// object so that only the two small modifiers reading `offset` re-render on
+/// each tick: through `AppModel` every tick re-evaluated `RootView`.
+@MainActor @Observable
+final class DetailSwipe {
+    var offset: CGFloat = 0
+    var width: CGFloat = 1
+    /// The page a finished swipe carried off the side. It stays there until
+    /// its removal is over: with the offset reset at the close, the leaving
+    /// page was drawn back at x = 0 and played its fade ("it still fades
+    /// after i let go"), and a removal transition chosen at the release did
+    /// not take.
+    var dismissedPage: Int64?
+    /// From the release that finishes the close until the page is gone.
+    var isFinishing = false
+
+    var progress: CGFloat { min(max(offset / max(width, 1), 0), 1) }
+}

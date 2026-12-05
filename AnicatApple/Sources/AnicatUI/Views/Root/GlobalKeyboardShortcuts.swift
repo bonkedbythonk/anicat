@@ -20,6 +20,11 @@ final class SwipeGestureTracker {
     /// a strip that has run out of travel stops looking scrollable halfway
     /// through, and the back-swipe would take over mid-flick.
     var startedOverHorizontalScroller = false
+    /// The page is following the fingers (see `trackBackSwipe`).
+    var isTracking = false
+    /// Sideways speed in points per second, smoothed, for the release.
+    var velocityX: CGFloat = 0
+    var passedThreshold = false
 
     func reset() {
         accumulatedDeltaX = 0
@@ -80,6 +85,58 @@ struct GlobalKeyboardShortcutsModifier: ViewModifier {
             .onDisappear {
                 removeMonitor()
             }
+    }
+
+    /// One tick of the back-swipe following the fingers.
+    private func trackBackSwipe(_ tracker: SwipeGestureTracker, deltaX: CGFloat, elapsed: TimeInterval) {
+        let swipe = model.detailSwipe
+        tracker.isTracking = true
+        if elapsed > 0, elapsed < 0.1 {
+            tracker.velocityX = tracker.velocityX * 0.6 + deltaX / CGFloat(elapsed) * 0.4
+        }
+        swipe.offset = max(0, tracker.accumulatedDeltaX)
+        // Felt where letting go would finish it, not only when it does.
+        let past = swipe.progress > 0.3
+        if past != tracker.passedThreshold {
+            tracker.passedThreshold = past
+            if past { AppHaptics.swipeThreshold() }
+        }
+    }
+
+    /// Fingers off: finish the close or put the page back. `commit` nil
+    /// decides from distance and speed -- past 30% of the width, or a flick.
+    private func releaseBackSwipe(_ tracker: SwipeGestureTracker, commit: Bool?) {
+        let swipe = model.detailSwipe
+        let velocity = tracker.velocityX
+        tracker.isTracking = false
+        tracker.passedThreshold = false
+        tracker.velocityX = 0
+        let finish = commit ?? (swipe.progress > 0.3 || (velocity > 500 && swipe.offset > 24))
+        guard finish else {
+            withAnimation(.snappy(duration: 0.3 * MotionPolicy.slowMotion)) { swipe.offset = 0 }
+            return
+        }
+        // The rest of the same swipe must not count as a second Back.
+        tracker.isCooling = true
+        // Carried on at the speed the fingers left it, within reason: a
+        // fixed length made a fast flick slow down on release.
+        let remaining = swipe.width - swipe.offset
+        let duration = Double(min(max(remaining / max(velocity, 1400), 0.12), 0.28)) * MotionPolicy.slowMotion
+        withAnimation(.easeOut(duration: duration)) {
+            swipe.offset = swipe.width
+            swipe.isFinishing = true
+        } completion: {
+            swipe.dismissedPage = model.selectedMediaDetails?.id
+            model.closeDetail()
+            swipe.offset = 0
+            swipe.isFinishing = false
+            // Longer than any removal; the same title reopened sooner would
+            // open off the side.
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1))
+                swipe.dismissedPage = nil
+            }
+        }
     }
 
     private func setupMonitor() {
@@ -153,8 +210,12 @@ struct GlobalKeyboardShortcutsModifier: ViewModifier {
                 }
             }
 
-            // Fresh gesture start on began phase or after an idle pause
-            if event.phase == .began || now - tracker.lastSwipeEventAt > 0.15 {
+            // Fresh gesture start on began phase or after an idle pause.
+            // Not on a pause while the page follows the fingers: fingers
+            // held still send nothing, and the next tick would have snapped
+            // the page back to where the gesture began.
+            if event.phase == .began || (!tracker.isTracking && now - tracker.lastSwipeEventAt > 0.15) {
+                if tracker.isTracking { releaseBackSwipe(tracker, commit: false) }
                 tracker.reset()
                 let hitStart = CFAbsoluteTimeGetCurrent()
                 tracker.startedOverHorizontalScroller = pointerIsOverHorizontalScroller()
@@ -165,6 +226,7 @@ struct GlobalKeyboardShortcutsModifier: ViewModifier {
             // refreshed it, every tick read as a fresh gesture, and the hit
             // test above ran on all of them -- eight in 20ms in the log, at
             // 0.5ms each, for the length of the flick.
+            let elapsed = now - tracker.lastSwipeEventAt
             tracker.lastSwipeEventAt = now
             // A sideways scroll belongs to whatever is under the pointer, not
             // to navigation.
@@ -183,14 +245,30 @@ struct GlobalKeyboardShortcutsModifier: ViewModifier {
             }
 
             if event.phase == .ended || event.phase == .cancelled {
+                if tracker.isTracking { releaseBackSwipe(tracker, commit: nil) }
                 tracker.reset()
                 return
             }
 
-            guard !tracker.gestureDisqualified else { return }
+            guard !tracker.gestureDisqualified else {
+                if tracker.isTracking { releaseBackSwipe(tracker, commit: false) }
+                return
+            }
 
             let isHorizontal = abs(tracker.accumulatedDeltaX) > tracker.accumulatedDeltaY * 1.3
             let threshold: CGFloat = 50.0
+
+            // On the way home the page follows the fingers, with the feed
+            // already underneath it. A swipe that only fired a canned close
+            // once it had travelled 50pt read as something happening to the
+            // viewer rather than something they were doing (owner: "i dont
+            // really like how it feels/looks"). Page to page keeps the
+            // canned step: the previous page is not drawn underneath.
+            let followsFingers = model.detailHistory.isEmpty && !model.isPersonPageOpen && !reduceMotion
+            if followsFingers && (tracker.isTracking || (tracker.accumulatedDeltaX > 8 && isHorizontal)) {
+                trackBackSwipe(tracker, deltaX: rawDeltaX, elapsed: elapsed)
+                return
+            }
 
             // Swipe right: Back (close detail / return to previous)
             if tracker.accumulatedDeltaX > threshold && isHorizontal && canGoBack {

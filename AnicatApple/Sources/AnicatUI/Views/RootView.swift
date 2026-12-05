@@ -214,14 +214,12 @@ public struct RootView: View {
                             // `matchedGeometryEffect` pair, and moving it
                             // mid-flight is what the morph is measuring
                             // against.
-                            .scaleEffect(isFeedPushedBack ? 0.97 : 1)
-                            .opacity(isFeedPushedBack || isFeedDimmed ? 0.8 : 1)
                             // A shelf open cannot scale the feed (see above),
                             // so it settles back into focus instead: blur and
                             // dimming change no geometry, and the card the
                             // poster flies home to stays where the morph
                             // measured it.
-                            .blur(radius: isFeedDimmed ? 6 : 0)
+                            .modifier(FeedDepth(swipe: model.detailSwipe, pushedBack: isFeedPushedBack, dimmed: isFeedDimmed))
                             // Its own curve, and a bounce-free one. Left to
                             // ride the enclosing transaction it took
                             // `.sumi(.morph)`, whose 0.86 damping is
@@ -1337,6 +1335,7 @@ public struct RootView: View {
                             onTabChanged: { model.currentDetailTab = $0 }
                         )
                         .sumiArrivalScope()
+                        .modifier(DetailSwipeOffset(swipe: model.detailSwipe, page: details.id))
                         .id(details.id)
                         .sumiTransition(detailTransition)
                         .zIndex(2)
@@ -1447,8 +1446,24 @@ public struct RootView: View {
         let travel: AnyTransition = model.detailHistory.isEmpty && model.detailForwardStack.isEmpty
             ? .offset(y: 24)
             : .offset(x: model.detailSteppedBack ? -24 : 24)
+        let insertion = travel.animation(.sumi(.page)).combined(with: arrive)
+        // With nothing behind it in the history, this page's way out is
+        // Back to the feed, and a swipe right answered with a 14pt drop and
+        // a fade read as a plain fade (owner). It slides off the side the
+        // swipe points to. A short travel under the fade, not the whole
+        // width: the page sliding all the way off read as "way too intense"
+        // (owner). A relation opened from here also removes it this way,
+        // but the new page covers it within the 0.14s arrive.
+        guard !model.detailHistory.isEmpty else {
+            return .asymmetric(
+                insertion: insertion,
+                removal: AnyTransition.offset(x: 60)
+                    .combined(with: .opacity)
+                    .animation(.easeInOut(duration: Self.detailFadeOut))
+            )
+        }
         return .asymmetric(
-            insertion: travel.animation(.sumi(.page)).combined(with: arrive),
+            insertion: insertion,
             // Less travel than it arrived with: a page being dismissed that
             // slides as far as it came reads as being thrown away rather than
             // as the layer above closing.
@@ -1726,3 +1741,34 @@ public struct AppSettingsPane: View {
     }
 }
 #endif
+
+/// The feed behind an open detail page: pushed back (scaled, dimmed) or, on a
+/// shelf open, out of focus. A back-swipe in progress brightens it in step
+/// with the fingers; the scale and blur settle once, on the release. Both
+/// followed the fingers at first, and a fast swipe lagged ("if i swipe fast
+/// it laggs"): a new scale or blur radius redraws the whole feed, every
+/// tick, where an opacity change does not.
+private struct FeedDepth: ViewModifier {
+    let swipe: DetailSwipe
+    let pushedBack: Bool
+    let dimmed: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(pushedBack && !swipe.isFinishing ? 0.97 : 1)
+            .opacity(pushedBack || dimmed ? 0.8 + 0.2 * swipe.progress : 1)
+            .blur(radius: dimmed && !swipe.isFinishing ? 6 : 0)
+    }
+}
+
+/// The detail page following the trackpad back-swipe.
+private struct DetailSwipeOffset: ViewModifier {
+    let swipe: DetailSwipe
+    let page: Int64
+
+    func body(content: Content) -> some View {
+        content
+            .offset(x: swipe.dismissedPage == page ? swipe.width : swipe.offset)
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { swipe.width = $0 }
+    }
+}

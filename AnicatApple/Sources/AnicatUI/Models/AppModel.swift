@@ -1350,6 +1350,9 @@ public final class AppModel {
     /// goes through there, and it arrived from the forward side.
     var detailSteppedBack = false
 
+    /// The trackpad back-swipe while it follows the fingers (Mac).
+    let detailSwipe = DetailSwipe()
+
     /// Kept live by `MediaDetailView`'s own tab-change callback so that
     /// whichever navigation site pushes onto `detailHistory`/`detailForwardStack`
     /// next can capture "what tab was the page I'm leaving on". Without this,

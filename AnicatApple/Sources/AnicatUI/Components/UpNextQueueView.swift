@@ -137,6 +137,7 @@ public struct UpNextQueueView: View {
                         onSelect: { onSelect(entry) },
                         onPlay: { entry.isAwaitingEpisode ? onSelect(entry) : onPlay(entry) }
                     )
+                    .sumiSiblingMatch("hero")
                     .contextMenu {
                         if let onRemove {
                             Button("Remove from Continue Watching") { onRemove(entry) }

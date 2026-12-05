@@ -115,6 +115,7 @@ struct HomeSectionView: View {
 
                         if !shelf.isEmpty {
                             UpNextContinueShelf(entries: shelf, onSelect: select, onPlay: { play($0, picture: nil) })
+                                .sumiSiblingMatch("shelf-0")
                         }
                     } else if model.isSignedIn && model.isLoading {
                         // Signed in only: signed out the list never arrives, and
@@ -145,8 +146,9 @@ struct HomeSectionView: View {
 
                     // Configurable rows, in the user's saved order; hidden ones
                     // are skipped entirely rather than shown collapsed.
-                    ForEach(model.homeRowConfig.filter(\.visible)) { row in
+                    ForEach(Array(model.homeRowConfig.filter(\.visible).enumerated()), id: \.element.id) { index, row in
                         homeDiscoverRow(id: row.id, title: row.title)
+                            .sumiSiblingMatch("shelf-\(index + 1)")
                     }
                 }
             }
@@ -199,6 +201,7 @@ struct HomeSectionView: View {
             onSelect: select,
             onPlay: { play($0, picture: $1) }
         )
+        .sumiSiblingMatch("hero")
     }
 
     private func newList(_ entries: [UpNextQueueView.QueueEntry]) -> some View {

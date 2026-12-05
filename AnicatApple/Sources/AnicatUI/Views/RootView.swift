@@ -191,9 +191,12 @@ public struct RootView: View {
                     ZStack {
                         sectionContent
                             .environment(\.sumiPageScope, pageScope)
-                            .sumiArrivalScope()
+                            .sumiArrivalScope(quiet: model.navSectionSwappedInPlace)
+                            .environment(\.sumiSiblingNamespace, cardNamespace)
                             .id(model.navSectionVisit)
-                            .sumiTransition(.sumiSection(movingDown: model.navSectionMovedDown))
+                            .sumiTransition(model.navSectionSwappedInPlace
+                                ? .opacity
+                                : .sumiSection(movingDown: model.navSectionMovedDown))
                             .zIndex(1)
                             .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
                             .allowsHitTesting(model.selectedMediaDetails == nil)

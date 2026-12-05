@@ -149,6 +149,7 @@ public struct ReadingView: View {
                     shelf(reading, shelfKey: "reading-shelf", removable: true)
                 }
                 .padding(.top, 20)
+                .sumiSiblingMatch("shelf-0")
             }
 
             // Between Reading and Trending on purpose: what you picked out
@@ -160,6 +161,7 @@ public struct ReadingView: View {
                     shelf(planning, shelfKey: "reading-planning", removable: true)
                 }
                 .padding(.top, 20)
+                .sumiSiblingMatch("shelf-\(reading.isEmpty ? 0 : 1)")
             }
 
             if !trending.isEmpty {
@@ -168,6 +170,7 @@ public struct ReadingView: View {
                     shelf(trending, shelfKey: "reading-trending")
                 }
                 .padding(.top, 20)
+                .sumiSiblingMatch("shelf-\([reading, planning].filter { !$0.isEmpty }.count)")
             }
 
             if let onOpenSyosetu {

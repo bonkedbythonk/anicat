@@ -165,8 +165,17 @@ public final class AppModel {
             if currentNavSection != oldValue { navSectionVisit &+= 1 }
             let order = SidebarView.NavSection.displayOrder(for: appMode)
             navSectionMovedDown = (order.firstIndex(of: currentNavSection) ?? 0) >= (order.firstIndex(of: oldValue) ?? 0)
+            navSectionSwappedInPlace = Self.headerSiblings.contains { $0.contains(currentNavSection) && $0.contains(oldValue) }
         }
     }
+    /// The pages one header switch flips between (`RootView.pageScope`).
+    private static let headerSiblings: [Set<SidebarView.NavSection>] = [[.upNext, .manga, .novels], [.history, .stats]]
+    /// The last switch was between pages of one header switch (Anime to
+    /// Manga). Those share a layout, and remounting with the section slide
+    /// and every shelf rising again read as leaving the page (owner: "it
+    /// still fades/comes up from the bottom instead of just adjusting whats
+    /// on the page"), so they swap in place.
+    public private(set) var navSectionSwappedInPlace = false
     /// Which way the last section switch went down the rail; the section
     /// transition slides with it. Set here rather than read from an
     /// `onChange`, which runs after the render that removes the old section

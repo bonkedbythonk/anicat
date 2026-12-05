@@ -78,8 +78,9 @@ struct CinemaHomeView: View {
                         if !isSearching { filterRow }
                         resultsGrid
                     } else if page == .films || page == .series {
-                        ForEach(shelves) { shelf in
+                        ForEach(Array(shelves.enumerated()), id: \.element.id) { index, shelf in
                             shelfRow(shelf)
+                                .sumiSiblingMatch("shelf-\(index)")
                         }
                         if !model.cinemaSearchResults.isEmpty {
                             resultsGrid

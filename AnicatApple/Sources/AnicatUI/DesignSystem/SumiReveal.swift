@@ -11,6 +11,34 @@ public extension EnvironmentValues {
     /// When the page, section or tab this view sits in arrived. Reveals
     /// below play only for a view that first appears soon after it.
     @Entry var sumiArrival: Date = .distantPast
+    /// The arrival swaps a sibling page in place: only the title rolls.
+    @Entry var sumiArrivalQuiet = false
+    /// Where sibling pages pair their blocks (`sumiSiblingMatch`).
+    @Entry var sumiSiblingNamespace: Namespace.ID? = nil
+}
+
+private struct SumiSiblingMatch: ViewModifier {
+    let id: String?
+    @Environment(\.sumiSiblingNamespace) private var namespace
+
+    func body(content: Content) -> some View {
+        if let id, let namespace {
+            content.matchedGeometryEffect(id: "sibling-\(id)", in: namespace)
+        } else {
+            content
+        }
+    }
+}
+
+public extension View {
+    /// Pairs this block with the one of the same `id` on a sibling page
+    /// (Anime and Manga), so a header switch moves and resizes it into
+    /// the other page's layout. A cross-fade alone read as the whole page
+    /// reloading (owner: "it doesnt animate it just fades"). A block with
+    /// no counterpart on the other page fades as before.
+    func sumiSiblingMatch(_ id: String?) -> some View {
+        modifier(SumiSiblingMatch(id: id))
+    }
 }
 
 /// Whether a view appearing now still counts as part of its page's arrival.
@@ -23,10 +51,13 @@ private func sumiIsArriving(since arrival: Date) -> Bool {
 }
 
 private struct SumiArrivalScope: ViewModifier {
+    let quiet: Bool
     @State private var arrivedAt = Date.now
 
     func body(content: Content) -> some View {
-        content.environment(\.sumiArrival, arrivedAt)
+        content
+            .environment(\.sumiArrival, arrivedAt)
+            .environment(\.sumiArrivalQuiet, quiet)
     }
 }
 
@@ -182,15 +213,21 @@ public struct SumiTitleReveal: View {
 /// it is arriving, then animated in once, then never again.
 private struct SumiReveal: ViewModifier {
     let delay: Double
+    var playsWhenQuiet = false
     let effect: (AnyView, Bool) -> AnyView
     @Environment(\.sumiArrival) private var arrival
+    @Environment(\.sumiArrivalQuiet) private var quiet
     @State private var shown: Bool?
 
+    private var arriving: Bool {
+        sumiIsArriving(since: arrival) && (playsWhenQuiet || !quiet)
+    }
+
     func body(content: Content) -> some View {
-        effect(AnyView(content), shown ?? !sumiIsArriving(since: arrival))
+        effect(AnyView(content), shown ?? !arriving)
             .onAppear {
                 guard shown == nil else { return }
-                guard sumiIsArriving(since: arrival) else { shown = true; return }
+                guard arriving else { shown = true; return }
                 shown = false
                 withAnimation(.sumi(.arrive).delay(delay * MotionPolicy.slowMotion)) {
                     shown = true
@@ -225,7 +262,7 @@ public extension View {
     /// Rolls up from below its own line, clipped to it, the way a counter
     /// turns over. For a page header's title.
     func sumiRoll() -> some View {
-        modifier(SumiReveal(delay: 0) { view, shown in
+        modifier(SumiReveal(delay: 0, playsWhenQuiet: true) { view, shown in
             // A line's height for a 19pt heading; the clip hides it below.
             AnyView(view.opacity(shown ? 1 : 0).offset(y: shown ? 0 : 24).clipped())
         })
@@ -247,7 +284,7 @@ public extension View {
     /// Starts a new arrival window for everything inside: put it inside the
     /// `.id` that remounts a section, page or tab, so each remount is an
     /// arrival and nothing else is.
-    func sumiArrivalScope() -> some View {
-        modifier(SumiArrivalScope())
+    func sumiArrivalScope(quiet: Bool = false) -> some View {
+        modifier(SumiArrivalScope(quiet: quiet))
     }
 }

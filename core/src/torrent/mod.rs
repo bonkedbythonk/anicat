@@ -4165,6 +4165,24 @@ mod tests {
         assert!(cands.iter().any(|c| c.name.contains("(Season 1-2)")), "combined pack missing");
     }
 
+    /// Live. A first season whose show has a newer season airing: Nyaa's RSS
+    /// answers the 75 newest items and ignores the seeders sort, so the bare
+    /// title listed only season 4 and season 1 episode 1 had no playable
+    /// candidate. Seeded "S01" packs existed the whole time (2026-12-06).
+    #[tokio::test]
+    #[ignore]
+    async fn live_old_season_packs_survive_a_newer_season_airing() {
+        let titles: Vec<String> = ["Youkoso Jitsuryoku Shijou Shugi no Kyoushitsu e", "Classroom of the Elite", "Youjitsu", "You-Zitsu"]
+            .iter()
+            .map(|t| t.to_string())
+            .collect();
+        let cands = search::find_candidates(&client(), &titles, &[], search::ReleaseCriteria { episode: 1, allow_episodeless: false, prefer_dub: false, browser_client: false, extras: false, episode_count: Some(12), aired_episodes: None }, search::Breadth::Full).await;
+        for c in &cands {
+            println!("{} (score {}, seeders {})", c.name, c.score, c.seeders);
+        }
+        assert!(cands.iter().any(|c| c.name.contains("S01") && c.seeders > 0), "no seeded season 1 pack");
+    }
+
     /// Live. The app's "dub is out" alert (`AppModel+DubAlerts.swift`) asks
     /// the picker's search -- which runs with `prefer_dub: false` -- whether
     /// any release of the next episode is labelled a dub. That only works if

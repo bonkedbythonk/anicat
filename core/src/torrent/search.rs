@@ -764,7 +764,7 @@ pub(crate) fn names_own_distinctive_word(name_norm: &str, own: &[String], relate
 const GENERIC_TITLE_WORDS: &[&str] = &["edition", "episode", "the", "and", "chapter", "final", "complete"];
 
 /// Nyaa exclusion terms (" -Alternative -Ordinal") for the words that make
-/// each related entry that entry. Nyaa sorts by seeders and answers one page
+/// each related entry that entry. Nyaa's RSS answers one page
 /// of 75: "Sword Art Online II 1080p" came back as 75 releases of the Gun
 /// Gale Online spin-off, the sibling check rightly threw every one away, and
 /// no Sword Art Online II release was left to play. With "-Alternative" the
@@ -2002,21 +2002,37 @@ async fn search_pool(
         }
     }
     // Last, and so only reached when the rounds above came up short: the bare
-    // title, which Nyaa answers with its best-seeded listings of the show. A
-    // finished show is mostly shared as season packs named with whatever
-    // resolution spelling the group liked, and Nyaa matches words literally,
-    // so "<title> 1080p" never lists "(1920x1080_Blu-Ray_FLAC)" or "[10bit BD
-    // 720p]". Valkyria Chronicles (2009) found nothing at all without this,
-    // while those two packs had 15 and 11 seeders (2026-09-23).
+    // title and its season pack. A finished show is mostly shared as season
+    // packs named with whatever resolution spelling the group liked, and Nyaa
+    // matches words literally, so "<title> 1080p" never lists
+    // "(1920x1080_Blu-Ray_FLAC)" or "[10bit BD 720p]". Valkyria Chronicles
+    // (2009) found nothing at all without the bare title, while those two
+    // packs had 15 and 11 seeders (2026-09-23).
+    //
+    // The bare title alone is not enough once a newer season airs: Nyaa's RSS
+    // ignores `s=seeders` and answers the 75 newest items, so "Classroom of
+    // the Elite" listed nothing but season 4 episodes and season 1 had two
+    // candidates, both wrong (2026-12-06). "Classroom of the Elite S01"
+    // listed the Clara and YURASUKA season 1 packs, 49 and 58 seeders.
     let bare: Vec<(String, String, ReleaseCriteria)> = expanded
         .iter()
-        .map(|title| (format!("{}{}", search_query_form(title), sibling_exclusions(siblings)), normalize(title), criteria))
+        .flat_map(|title| {
+            let norm = normalize(title);
+            let q_title = format!("{}{}", search_query_form(title), sibling_exclusions(siblings));
+            [
+                (format!("{} S{:02}", q_title, season_of(&norm)), norm.clone(), criteria),
+                (q_title, norm, criteria),
+            ]
+        })
         .collect();
     // At either breadth: the release sheet and the hourly dub check search
     // `Full`, and two more Nyaa rounds on every one of those calls is load
     // Nyaa answers by throttling, which silently shrinks every pool.
+    // Four, the concurrency cap below: a title's pack and bare queries stay in
+    // one round, and two titles per round keeps the round count it had when
+    // only the bare title was asked.
     let bare_from = rounds.len();
-    for chunk in bare.chunks(3) {
+    for chunk in bare.chunks(4) {
         rounds.push(chunk.to_vec());
     }
     // Concurrent, but only so far. Measured against the live site, four

@@ -5,10 +5,11 @@ import AVFoundation
 /// playing silence under the `audio` background mode the player already
 /// declares.
 ///
-/// The fallback for when iOS will not grant a `BGContinuedProcessingTask`:
-/// on the owner's phone every request came back `BGTaskSchedulerErrorDomain`
-/// 1 ("unavailable") with Background App Refresh on and Anicat enabled in it
-/// (2026-09-23), and a suspended app downloads nothing. An app actually
+/// Runs beside any `BGContinuedProcessingTask`, which iOS can refuse or
+/// expire (`AppModel.syncDownloadKeepAlive`): on the owner's phone every
+/// request came back `BGTaskSchedulerErrorDomain` 1 ("unavailable") with
+/// Background App Refresh on and Anicat enabled in it (2026-09-23), and a
+/// suspended app downloads nothing. An app actually
 /// playing audio is not suspended, and silence counts. Mixed with others,
 /// so music the viewer has going keeps playing and nothing takes over the
 /// lock screen. It costs some battery, which is why it has a switch

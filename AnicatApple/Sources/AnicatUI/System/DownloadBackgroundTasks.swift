@@ -35,10 +35,6 @@ public final class DownloadBackgroundTasks {
 
     private init() {}
 
-    /// Whether the system is keeping the app alive for a download right now,
-    /// which makes `DownloadKeepAlive` unnecessary.
-    public var hasRunningTask: Bool { !running.isEmpty }
-
     public static func key(catalogId: Int64, episode: Int) -> String {
         "\(catalogId)_\(episode)"
     }

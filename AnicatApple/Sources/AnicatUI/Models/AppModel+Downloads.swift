@@ -39,8 +39,14 @@ extension AppModel {
 
     /// Starts or stops `DownloadKeepAlive` to match: in the background, a
     /// download in progress, nothing playing (a stream has its own audio
-    /// session and keeps the app running already), no system task doing the
-    /// job, and the setting on.
+    /// session and keeps the app running already), and the setting on.
+    ///
+    /// Also while a `BGContinuedProcessingTask` runs, not instead of it: the
+    /// system expired both of two Akiba Maid War downloads 81 s in, and with
+    /// the silence held back for the task the app was suspended at once --
+    /// no progress line for the next 82 s, until the phone was unlocked
+    /// (2026-12-06). Starting the silence at that point is no fix: the
+    /// expiry handler itself only ran once the app came back.
     func syncDownloadKeepAlive() {
         let downloading = libraryDownloads.contains {
             if case .downloading = $0.state { return true }
@@ -49,7 +55,6 @@ extension AppModel {
         let wanted = Self.isInBackground
             && downloading
             && activeStreamURL == nil
-            && !DownloadBackgroundTasks.shared.hasRunningTask
             && Self.keepsDownloadingInBackground
         DownloadKeepAlive.shared.setRunning(wanted)
     }

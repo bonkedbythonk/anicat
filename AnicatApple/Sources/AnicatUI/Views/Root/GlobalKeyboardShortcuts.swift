@@ -126,16 +126,12 @@ struct GlobalKeyboardShortcutsModifier: ViewModifier {
             swipe.offset = swipe.width
             swipe.isFinishing = true
         } completion: {
-            swipe.dismissedPage = model.selectedMediaDetails?.id
+            // Closed while `isFinishing` still holds, so the page leaves with
+            // no transition (see `RootView.detailTransition`) and the offset
+            // reset below never draws it back at x = 0.
             model.closeDetail()
             swipe.offset = 0
             swipe.isFinishing = false
-            // Longer than any removal; the same title reopened sooner would
-            // open off the side.
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(1))
-                swipe.dismissedPage = nil
-            }
         }
     }
 

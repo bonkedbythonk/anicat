@@ -1335,7 +1335,7 @@ public struct RootView: View {
                             onTabChanged: { model.currentDetailTab = $0 }
                         )
                         .sumiArrivalScope()
-                        .modifier(DetailSwipeOffset(swipe: model.detailSwipe, page: details.id))
+                        .modifier(DetailSwipeOffset(swipe: model.detailSwipe))
                         .id(details.id)
                         .sumiTransition(detailTransition)
                         .zIndex(2)
@@ -1429,6 +1429,17 @@ public struct RootView: View {
         let leave = AnyTransition.opacity
             .combined(with: .modifier(active: SumiDeparting(true), identity: SumiDeparting(false)))
             .animation(.easeInOut(duration: Self.detailFadeOut))
+        // A page the back-swipe has already carried off the side goes at
+        // once. Removed off-screen with a fade, the fade did not run: the
+        // page stayed mounted and invisible over the content column, taking
+        // every click until something else redrew the window (owner: "it
+        // stops registering a lot of things"; its onDisappear logged 59 s
+        // after the swipe, against 0.8 s for a page closed on screen).
+        // `isFinishing` is set for the whole slide, so the page's last render
+        // before removal carries this transition.
+        guard !model.detailSwipe.isFinishing else {
+            return .asymmetric(insertion: arrive, removal: .identity)
+        }
         guard model.openingDetailSourceKey == nil else {
             return .asymmetric(insertion: arrive, removal: leave)
         }
@@ -1764,11 +1775,10 @@ private struct FeedDepth: ViewModifier {
 /// The detail page following the trackpad back-swipe.
 private struct DetailSwipeOffset: ViewModifier {
     let swipe: DetailSwipe
-    let page: Int64
 
     func body(content: Content) -> some View {
         content
-            .offset(x: swipe.dismissedPage == page ? swipe.width : swipe.offset)
+            .offset(x: swipe.offset)
             .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { swipe.width = $0 }
     }
 }

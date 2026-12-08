@@ -440,6 +440,21 @@ pub struct CinemaCredit {
     pub year: Option<i32>,
 }
 
+/// Where a recorded download is now, if its `<title>/<file>` still sits under
+/// `root`.
+///
+/// iOS moves an app's container to a new UUID on every install, and a row
+/// holds an absolute path into the old one: after a reinstall of the phone app
+/// (2026-12-06) episode 3's file was on disk and its row read as missing, was
+/// forgotten, and Play went to the network with wifi off.
+fn rebased_download_path(root: &std::path::Path, stored: &str) -> Option<String> {
+    let stored = std::path::Path::new(stored);
+    let moved = root
+        .join(stored.parent()?.file_name()?)
+        .join(stored.file_name()?);
+    moved.is_file().then(|| moved.to_string_lossy().into_owned())
+}
+
 /// One file the scan is prepared to adopt.
 struct AdoptableDownload {
     hint_index: usize,
@@ -1835,17 +1850,32 @@ impl AnicatEngine {
             .registry
             .downloaded_episodes()
             .map_err(|msg| AnicatError::Storage { msg })?;
+        let root = crate::torrent::downloads_root();
         let mut out = vec![];
-        for row in rows {
+        for mut row in rows {
             if !std::path::Path::new(&row.path).exists() {
-                if let Err(e) = self.registry.forget_downloaded_episode(
-                    row.catalog,
-                    row.catalog_id,
-                    row.episode_number,
-                ) {
-                    log::warn!("downloads: forgetting a missing file's row failed: {e}");
+                if let Some(moved) = rebased_download_path(&root, &row.path) {
+                    if let Err(e) = self.registry.record_downloaded_episode(
+                        row.catalog,
+                        row.catalog_id,
+                        row.episode_number,
+                        row.title.as_deref(),
+                        &moved,
+                        row.bytes,
+                    ) {
+                        log::warn!("downloads: updating a moved file's path failed: {e}");
+                    }
+                    row.path = moved;
+                } else {
+                    if let Err(e) = self.registry.forget_downloaded_episode(
+                        row.catalog,
+                        row.catalog_id,
+                        row.episode_number,
+                    ) {
+                        log::warn!("downloads: forgetting a missing file's row failed: {e}");
+                    }
+                    continue;
                 }
-                continue;
             }
             out.push(FfiDownloadedEpisode {
                 catalog: row.catalog.into(),
@@ -5945,6 +5975,26 @@ mod tests {
         let mut episodes: Vec<i64> = fresh.iter().map(|f| f.episode).collect();
         episodes.sort();
         assert_eq!(episodes, vec![3, 4]);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_download_row_follows_its_file_into_a_new_container() {
+        let root = std::env::temp_dir().join("anicat-rebase-test");
+        let _ = std::fs::remove_dir_all(&root);
+        let show = root.join("Akiba Maid War");
+        std::fs::create_dir_all(&show).unwrap();
+        std::fs::write(show.join("ep 03.mkv"), b"x").unwrap();
+
+        let old = "/private/var/mobile/Containers/Data/Application/1E686C3A/Documents/Anicat/Akiba Maid War/ep 03.mkv";
+        assert_eq!(
+            rebased_download_path(&root, old),
+            Some(show.join("ep 03.mkv").to_string_lossy().into_owned())
+        );
+        // A file that is gone from the new root too stays gone.
+        let deleted = "/old/Documents/Anicat/Akiba Maid War/ep 04.mkv";
+        assert_eq!(rebased_download_path(&root, deleted), None);
 
         let _ = std::fs::remove_dir_all(&root);
     }

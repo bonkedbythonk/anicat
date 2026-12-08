@@ -15,6 +15,11 @@ struct TVDetailView: View {
     @State private var synopsisExpanded = false
     /// The series season the episode row shows; nil follows Resume.
     @State private var pickedSeason: Int?
+    /// The episode whose releases the sheet lists. The player has its own
+    /// list, but a play that fails never opens the player, so a release
+    /// could not be chosen at all when the automatic pick failed.
+    @State private var releasesFor: Int?
+    @State private var releases: [MediaDetailView.ReleaseCandidateItem]?
     @Namespace private var pageFocus
 
     private var catalog: MediaCard.CardCatalog { model.currentDetailCatalog }
@@ -46,6 +51,9 @@ struct TVDetailView: View {
             .padding(.bottom, 80)
         }
         .scrollClipDisabled()
+        .sheet(isPresented: Binding(get: { releasesFor != nil }, set: { if !$0 { releasesFor = nil } })) {
+            releaseSheet
+        }
         .background {
             // The cover's colour, low behind the episodes and cast, as on
             // the Up Next backdrop. `indigo` is the cover's hue here: the
@@ -241,6 +249,9 @@ struct TVDetailView: View {
                                 play(episode.number)
                             } onToggleWatched: {
                                 Task { await model.setEpisodeWatched(episode.number, watched: !episode.isWatched) }
+                            } onChooseRelease: {
+                                releases = nil
+                                releasesFor = episode.number
                             }
                         }
                     }
@@ -253,7 +264,7 @@ struct TVDetailView: View {
         }
     }
 
-    private func play(_ number: Int) {
+    private func play(_ number: Int, release: String? = nil) {
         guard let details = model.selectedMediaDetails else { return }
         model.errorRetryAction = nil
         model.activeResolveTask?.cancel()
@@ -266,13 +277,51 @@ struct TVDetailView: View {
                     catalog: model.playbackCatalogForOpenDetail,
                     catalogId: details.id,
                     episode: Int64(number),
-                    title: details.title
+                    title: details.title,
+                    chosenName: release
                 )
             } catch is CancellationError {
                 // The viewer cancelled the "Finding a stream" card.
             } catch {
                 model.errorMessage = error.localizedDescription
             }
+        }
+    }
+
+    // MARK: Releases
+
+    @ViewBuilder
+    private var releaseSheet: some View {
+        NavigationStack {
+            Group {
+                if let releases, releases.isEmpty {
+                    ContentUnavailableView("No releases found", anicat: "square.stack.3d.up.slash")
+                } else if let releases, let episode = releasesFor {
+                    List(releases) { release in
+                        Button {
+                            releasesFor = nil
+                            play(episode, release: release.name)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(release.name)
+                                    .font(.system(size: 24))
+                                    .lineLimit(2)
+                                Text([release.isDub ? "DUB" : nil, release.seeders > 0 ? "\(release.seeders) SEEDS" : nil]
+                                        .compactMap { $0 }.joined(separator: " \u{00B7} "))
+                                    .font(.system(size: 20)).monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                } else {
+                    ProgressView("Searching indexers")
+                }
+            }
+            .navigationTitle("Release")
+        }
+        .task(id: releasesFor) {
+            guard let episode = releasesFor else { return }
+            releases = await model.loadReleaseCandidates(episode: episode)
         }
     }
 
@@ -677,6 +726,7 @@ struct TVDetailView: View {
         let displayNumber: Int
         let onPlay: () -> Void
         let onToggleWatched: () -> Void
+        let onChooseRelease: () -> Void
 
         var body: some View {
             VStack(alignment: .leading, spacing: TVMetrics.cardTitleGap) {
@@ -721,6 +771,7 @@ struct TVDetailView: View {
                 .disabled(!episode.isAired)
                 .contextMenu {
                     Button(episode.isWatched ? "Mark as Unwatched" : "Mark as Watched", action: onToggleWatched)
+                    Button("Choose Release", action: onChooseRelease)
                 }
 
                 Text(episode.title.isEmpty ? "Episode \(displayNumber)" : episode.title)

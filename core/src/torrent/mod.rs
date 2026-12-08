@@ -92,6 +92,12 @@ impl RememberedRelease {
     }
 }
 
+/// The season a release may state, as `try_candidate` enforces it: only a TV
+/// entry has one, so a film or a specials entry filters nothing.
+fn tv_season(hint: layout::EntryHint) -> Option<u32> {
+    if hint.kind == layout::EntryKind::Tv { hint.season } else { None }
+}
+
 /// Whether the race may start `next` while `dubs_in_flight` dub releases are
 /// still being tried. A dub was asked for, so a sub must not run beside one:
 /// the sub release already in the session answers in ~40ms and takes the race
@@ -1456,6 +1462,7 @@ impl TorrentManager {
                                 titles,
                                 sibling_titles,
                                 criteria,
+                                tv_season(hint),
                                 search::Breadth::Fast,
                             )
                             .await;
@@ -1742,6 +1749,7 @@ impl TorrentManager {
                         episode_count,
                         aired_episodes,
                     },
+                    tv_season(entry),
                     // The picker exists to show what the auto-pick didn't
                     // take, so it asks every title variant even though the
                     // play path no longer does.
@@ -4130,7 +4138,7 @@ mod tests {
         let _ = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info"))
             .try_init();
         let titles = vec!["Sousou no Frieren".to_string()];
-        let cands = search::find_candidates(&client(), &titles, &[], search::ReleaseCriteria { episode: 1, allow_episodeless: false, prefer_dub: false, browser_client: false, extras: false, episode_count: None, aired_episodes: None }, search::Breadth::Full).await;
+        let cands = search::find_candidates(&client(), &titles, &[], search::ReleaseCriteria { episode: 1, allow_episodeless: false, prefer_dub: false, browser_client: false, extras: false, episode_count: None, aired_episodes: None }, None, search::Breadth::Full).await;
         assert!(!cands.is_empty(), "no candidates found");
         let best = &cands[0];
         println!("best: {} (score {}, seeders {})", best.name, best.score, best.seeders);
@@ -4143,7 +4151,7 @@ mod tests {
         );
         // A short/ambiguous title must not match unrelated shows.
         let titles = vec!["Monster".to_string()];
-        let cands = search::find_candidates(&client(), &titles, &[], search::ReleaseCriteria { episode: 3, allow_episodeless: false, prefer_dub: false, browser_client: false, extras: false, episode_count: None, aired_episodes: None }, search::Breadth::Full).await;
+        let cands = search::find_candidates(&client(), &titles, &[], search::ReleaseCriteria { episode: 3, allow_episodeless: false, prefer_dub: false, browser_client: false, extras: false, episode_count: None, aired_episodes: None }, None, search::Breadth::Full).await;
         for c in &cands {
             let n = search::normalize(&c.name);
             assert!(!n.contains("pocket"), "false positive: {}", c.name);
@@ -4158,7 +4166,7 @@ mod tests {
     async fn live_combined_pack_reaches_the_second_season() {
         let titles: Vec<String> =
             ["Kono Oto Tomare! 2", "Kono Oto Tomare!: Sounds of Life Season 2", "Stop at this Sound! 2"].iter().map(|t| t.to_string()).collect();
-        let cands = search::find_candidates(&client(), &titles, &[], search::ReleaseCriteria { episode: 1, allow_episodeless: false, prefer_dub: false, browser_client: false, extras: false, episode_count: Some(13), aired_episodes: None }, search::Breadth::Full).await;
+        let cands = search::find_candidates(&client(), &titles, &[], search::ReleaseCriteria { episode: 1, allow_episodeless: false, prefer_dub: false, browser_client: false, extras: false, episode_count: Some(13), aired_episodes: None }, None, search::Breadth::Full).await;
         for c in &cands {
             println!("{} (score {}, seeders {})", c.name, c.score, c.seeders);
         }
@@ -4169,6 +4177,9 @@ mod tests {
     /// answers the 75 newest items and ignores the seeders sort, so the bare
     /// title listed only season 4 and season 1 episode 1 had no playable
     /// candidate. Seeded "S01" packs existed the whole time (2026-12-06).
+    /// Episode 11 on the play path's breadth: twelve S03E11/S04E11 releases
+    /// filled the pool, the pack round never ran, and every one of them was
+    /// then refused as another season (2026-12-08).
     #[tokio::test]
     #[ignore]
     async fn live_old_season_packs_survive_a_newer_season_airing() {
@@ -4176,10 +4187,11 @@ mod tests {
             .iter()
             .map(|t| t.to_string())
             .collect();
-        let cands = search::find_candidates(&client(), &titles, &[], search::ReleaseCriteria { episode: 1, allow_episodeless: false, prefer_dub: false, browser_client: false, extras: false, episode_count: Some(12), aired_episodes: None }, search::Breadth::Full).await;
+        let cands = search::find_candidates(&client(), &titles, &[], search::ReleaseCriteria { episode: 11, allow_episodeless: false, prefer_dub: false, browser_client: false, extras: false, episode_count: Some(12), aired_episodes: Some(12) }, Some(1), search::Breadth::Fast).await;
         for c in &cands {
             println!("{} (score {}, seeders {})", c.name, c.score, c.seeders);
         }
+        assert!(!cands.iter().any(|c| search::names_another_season(&c.name, Some(1))), "another season's release left in the pool");
         assert!(cands.iter().any(|c| c.name.contains("S01") && c.seeders > 0), "no seeded season 1 pack");
     }
 
@@ -4198,7 +4210,7 @@ mod tests {
         ];
         for (titles, episode) in cases {
             let titles: Vec<String> = titles.iter().map(|t| t.to_string()).collect();
-            let cands = search::find_candidates(&client(), &titles, &[], search::ReleaseCriteria { episode, allow_episodeless: false, prefer_dub: false, browser_client: false, extras: false, episode_count: None, aired_episodes: None }, search::Breadth::Full).await;
+            let cands = search::find_candidates(&client(), &titles, &[], search::ReleaseCriteria { episode, allow_episodeless: false, prefer_dub: false, browser_client: false, extras: false, episode_count: None, aired_episodes: None }, None, search::Breadth::Full).await;
             let dubs: Vec<&str> = cands.iter().filter(|c| search::is_dub_release(&search::normalize(&c.name))).map(|c| c.name.as_str()).collect();
             println!("{} ep {}: {} candidates, {} dub: {:?}", titles[0], episode, cands.len(), dubs.len(), dubs);
             assert!(!dubs.is_empty(), "no dub release found for {} ep {}", titles[0], episode);
@@ -4242,11 +4254,11 @@ mod tests {
         };
         let full_started = std::time::Instant::now();
         let full =
-            search::find_candidates(&client(), &titles, &[], criteria, search::Breadth::Full).await;
+            search::find_candidates(&client(), &titles, &[], criteria, None, search::Breadth::Full).await;
         let full_ms = full_started.elapsed().as_millis();
         let fast_started = std::time::Instant::now();
         let fast =
-            search::find_candidates(&client(), &titles, &[], criteria, search::Breadth::Fast).await;
+            search::find_candidates(&client(), &titles, &[], criteria, None, search::Breadth::Fast).await;
         let fast_ms = fast_started.elapsed().as_millis();
         println!(
             "full: {} candidates in {}ms (best: {})\nfast: {} candidates in {}ms (best: {})",
@@ -4279,7 +4291,7 @@ mod tests {
             aired_episodes: Some(12),
         };
         let found =
-            search::find_candidates(&client(), &titles, &[], criteria, search::Breadth::Full).await;
+            search::find_candidates(&client(), &titles, &[], criteria, None, search::Breadth::Full).await;
         for (i, c) in found.iter().take(8).enumerate() {
             println!("{i}: score={} seeders={} {}", c.score, c.seeders, c.name);
         }
@@ -4310,6 +4322,7 @@ mod tests {
             &titles,
             &[],
             search::ReleaseCriteria { episode: 6, allow_episodeless: false, prefer_dub: false, browser_client: false, extras: false, episode_count: None, aired_episodes: None },
+            None,
             search::Breadth::Full,
         )
         .await;
@@ -4396,6 +4409,7 @@ mod tests {
                 &titles,
                 &[],
                 search::ReleaseCriteria { episode: 6, allow_episodeless: false, prefer_dub: false, browser_client: false, extras: false, episode_count: None, aired_episodes: None },
+                None,
                 search::Breadth::Full,
             )
             .await;
@@ -4698,6 +4712,7 @@ mod tests {
                     episode_count: case.episode_count,
                     aired_episodes: case.episode_count,
                 },
+                tv_season(case.hint),
                 search::Breadth::Full,
             )
             .await;
@@ -5004,6 +5019,7 @@ mod tests {
                 episode_count: Some(28),
                 aired_episodes: Some(28),
             },
+            None,
             search::Breadth::Full,
         )
         .await;
@@ -5458,7 +5474,7 @@ mod tests {
             episode_count: Some(10),
             aired_episodes: Some(seen.len() as i64),
         };
-        let cands = search::find_candidates(&client(), &titles, &[], criteria, search::Breadth::Full).await;
+        let cands = search::find_candidates(&client(), &titles, &[], criteria, None, search::Breadth::Full).await;
         println!("candidates for episode 1: {}", cands.len());
         for c in cands.iter().take(10) {
             println!("  score {:5} seeders {:5} batch={} {}", c.score, c.seeders, c.assume_batch, c.name);

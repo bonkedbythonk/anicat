@@ -1864,6 +1864,7 @@ pub async fn find_candidates(
     titles: &[String],
     related_titles: &[String],
     criteria: ReleaseCriteria,
+    entry_season: Option<u32>,
     breadth: Breadth,
 ) -> Vec<Candidate> {
     // Expand season-naming variants and short forms, keep order, dedupe, cap
@@ -1891,7 +1892,7 @@ pub async fn find_candidates(
     let alts: Vec<String> = titles.iter().map(|t| normalize(t)).collect();
     let siblings = SiblingTitles { own: titles, related: related_titles };
 
-    let all = search_pool(client, &expanded, &alts, &siblings, criteria, breadth).await;
+    let all = search_pool(client, &expanded, &alts, &siblings, criteria, entry_season, breadth).await;
     // A release that names this episode outright means the search worked;
     // everything below is the failure path. What is left is either a show with
     // no releases at all or one whose releases number this cour the way the
@@ -1919,7 +1920,7 @@ pub async fn find_candidates(
         "[resolve] torrent search re-running at absolute episode {} (offset {})",
         absolute.episode, offset
     );
-    let rescued: Vec<Candidate> = search_pool(client, &expanded, &alts, &siblings, absolute, breadth)
+    let rescued: Vec<Candidate> = search_pool(client, &expanded, &alts, &siblings, absolute, entry_season, breadth)
         .await
         .into_iter()
         // The offset moved the *search* onto the franchise's numbering; the
@@ -1946,6 +1947,7 @@ async fn search_pool(
     alts: &[String],
     siblings: &SiblingTitles<'_>,
     criteria: ReleaseCriteria,
+    entry_season: Option<u32>,
     breadth: Breadth,
 ) -> Vec<Candidate> {
     let episode = criteria.episode;
@@ -2082,6 +2084,11 @@ async fn search_pool(
     // holding a single usable release satisfies a threshold that exists to
     // guarantee fallbacks.
     all = merge_duplicates(all);
+    // Out before counting: `try_candidate` refuses every one of them, so a
+    // pool they fill only looks full. Classroom of the Elite S1E11 got 12
+    // candidates, every one S03E11 or S04E11, which skipped the season-pack
+    // round that finds the S01 packs, and the play failed outright (2026-12-08).
+    all.retain(|c| !names_another_season(&c.name, entry_season));
 
     let mut query_count = rounds.first().map(|r| r.len()).unwrap_or(0);
     let later_rounds = std::time::Instant::now();
@@ -2106,6 +2113,7 @@ async fn search_pool(
             all.extend(batch);
         }
         all = merge_duplicates(all);
+        all.retain(|c| !names_another_season(&c.name, entry_season));
     }
     // The two halves cost very different things: the first wave is one
     // round-trip against both hosts at once, while the rest is Nyaa alone,

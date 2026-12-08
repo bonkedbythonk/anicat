@@ -17,7 +17,8 @@ struct NextSeasonTests {
     func offerable() {
         #expect(NextSeason.isOfferable(listStatus: nil))
         #expect(NextSeason.isOfferable(listStatus: "PLANNING"))
-        for status in ["CURRENT", "REPEATING", "COMPLETED", "PAUSED", "DROPPED"] {
+        #expect(NextSeason.isOfferable(listStatus: "COMPLETED"))
+        for status in ["CURRENT", "REPEATING", "PAUSED", "DROPPED"] {
             #expect(!NextSeason.isOfferable(listStatus: status))
         }
     }
@@ -29,5 +30,6 @@ struct NextSeasonTests {
         #expect(NextSeason.statusToWrite(listStatus: nil, isReleased: false) == "PLANNING")
         #expect(NextSeason.statusToWrite(listStatus: "PLANNING", isReleased: false) == nil)
         #expect(NextSeason.statusToWrite(listStatus: "CURRENT", isReleased: true) == nil)
+        #expect(NextSeason.statusToWrite(listStatus: "COMPLETED", isReleased: true) == "REPEATING")
     }
 }

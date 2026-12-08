@@ -1180,7 +1180,10 @@ public final class PlayerController {
         if flash {
             flashSkip(window.flashLabel)
         }
-        seek(to: window.end)
+        // An auto-skip leaves the chrome down: the label above says what
+        // happened, and the controls coming up on their own read on the TV
+        // as the player reacting to nothing.
+        seek(to: window.end, showControls: !flash)
     }
 
     private func flashSkip(_ label: String) {

@@ -47,7 +47,7 @@ extension AppModel {
         do {
             let current = try await engine.mediaDetail(catalogId: offer.sequelId, isManga: false).listStatus
             if let status = NextSeason.statusToWrite(listStatus: current, isReleased: offer.isReleased) {
-                try await engine.updateListEntry(catalogId: offer.sequelId, status: status, score: nil, progress: nil)
+                try await engine.updateListEntry(catalogId: offer.sequelId, status: status, score: nil, progress: status == "REPEATING" ? 0 : nil)
                 recordAniListSuccess()
             }
             retireNextSeason(offer)

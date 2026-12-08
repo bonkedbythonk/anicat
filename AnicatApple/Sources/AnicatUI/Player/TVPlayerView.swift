@@ -51,7 +51,7 @@ struct TVPlayerView: View {
     @AppStorage("anicat_playback_speed") private var storedSpeed: Double = 1.0
 
     fileprivate enum Focus: Hashable {
-        case surface, back, playPause, forward, timeline, tracks, previous, next, playNextNow, cancelNext
+        case surface, back, playPause, forward, timeline, tracks, previous, next, playNextNow, cancelNext, watchNextSeason
     }
     @FocusState private var focus: Focus?
     @Environment(\.scenePhase) private var scenePhase
@@ -175,6 +175,9 @@ struct TVPlayerView: View {
             if controller.nextEpisodeCountdown.isVisible {
                 nextEpisodeCard
                     .transition(.opacity)
+            } else if let offer = shownNextSeason {
+                nextSeasonCard(offer)
+                    .transition(.opacity)
             }
         }
         .accessibilityIdentifier("tv.player")
@@ -191,6 +194,8 @@ struct TVPlayerView: View {
                 withAnimation(.easeOut(duration: 0.15)) { scrubber.drop() }
             } else if controller.nextEpisodeCountdown.isVisible {
                 withAnimation(.smooth) { controller.cancelNextEpisodeCountdown() }
+            } else if shownNextSeason != nil {
+                withAnimation(.smooth) { AppModel.shared?.nextSeasonCardHidden = true }
             } else if controller.areControlsVisible {
                 chromeHiddenByBack = true
                 hideControls()
@@ -277,6 +282,9 @@ struct TVPlayerView: View {
         .onChange(of: controller.nextEpisodeCountdown.isVisible) { _, visible in
             focus = visible ? .playNextNow : (controller.areControlsVisible ? .playPause : .surface)
         }
+        .onChange(of: shownNextSeason != nil) { _, visible in
+            focus = visible ? .watchNextSeason : (controller.areControlsVisible ? .playPause : .surface)
+        }
         // Paused from the play button: the timeline takes focus, so the next
         // press plays and a swipe scrubs, as in the TV app.
         .onChange(of: controller.isPlaying) { _, playing in
@@ -320,6 +328,54 @@ struct TVPlayerView: View {
                     withAnimation(.smooth) { controller.cancelNextEpisodeCountdown() }
                 }
                 .focused($focus, equals: .cancelNext)
+            }
+        }
+        .padding(40)
+        .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+        .padding(.horizontal, TVMetrics.gutter)
+        .padding(.vertical, 60)
+        .focusSection()
+    }
+
+    // MARK: Next season
+
+    /// The Mac's next-season card: the last episode of a season, the
+    /// sequel known, the final `countdownTailSeconds`. The TV had the offer
+    /// prepared and nothing that showed it.
+    private var shownNextSeason: NextSeasonOffer? {
+        guard let model = AppModel.shared, let offer = model.nextSeasonOffer, !model.nextSeasonCardHidden,
+              controller.duration > 0,
+              controller.currentTime >= controller.duration - PlayerController.countdownTailSeconds else { return nil }
+        return offer
+    }
+
+    private func nextSeasonCard(_ offer: NextSeasonOffer) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Text("Next season")
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.7))
+            Text(offer.title)
+                .font(.system(size: 30, weight: .semibold))
+                .foregroundStyle(.white)
+                .lineLimit(2)
+                .frame(maxWidth: 700, alignment: .leading)
+            HStack(spacing: 24) {
+                Button {
+                    guard let model = AppModel.shared else { return }
+                    if offer.isReleased {
+                        model.watchNextSeason(offer)
+                    } else {
+                        model.nextSeasonCardHidden = true
+                        Task { await model.addNextSeasonToList(offer) }
+                    }
+                } label: {
+                    Label(offer.isReleased ? "Watch now" : "Add to planning", anicat: "play.fill")
+                }
+                .focused($focus, equals: .watchNextSeason)
+                Button("Not now") {
+                    withAnimation(.smooth) { AppModel.shared?.nextSeasonCardHidden = true }
+                }
             }
         }
         .padding(40)
@@ -641,12 +697,24 @@ struct TVPlayerView: View {
         // The first 8 s of the window, and again while the controls are up.
         // Shown for the whole ending, it sat over the credits and took the
         // remote's presses for anyone who meant to watch them.
-        if let window = controller.activeSkipWindow, !controller.autoSkipEnabled,
-           controller.areControlsVisible || controller.currentTime - window.start < 8 {
-            VStack {
+        let pill = controller.activeSkipWindow.flatMap { window in
+            !controller.autoSkipEnabled && (controller.areControlsVisible || controller.currentTime - window.start < 8) ? window : nil
+        }
+        // With auto-skip on, ninety seconds vanished with nothing on screen
+        // to say why, which read as a seek bug.
+        if pill != nil || controller.skipFlashLabel != nil {
+            VStack(alignment: .trailing, spacing: 16) {
                 Spacer()
-                HStack {
-                    Spacer()
+                if let flash = controller.skipFlashLabel {
+                    Label("Skipped \(flash)", anicat: "forward.fill")
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 28)
+                        .padding(.vertical, 14)
+                        .background(.black.opacity(0.6), in: Capsule())
+                        .transition(.opacity)
+                }
+                if let window = pill {
                     Button {
                         withAnimation(.snappy) { controller.skipPendingWindow() }
                     } label: {
@@ -655,8 +723,10 @@ struct TVPlayerView: View {
                     }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.horizontal, TVMetrics.gutter)
             .padding(.bottom, controller.areControlsVisible ? 260 : 60)
+            .animation(.smooth, value: controller.skipFlashLabel)
         }
     }
 

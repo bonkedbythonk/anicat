@@ -1730,7 +1730,11 @@ public struct PlayerTrack: Identifiable, Sendable, Hashable {
         if preferDub {
             return (english.first(where: \.isSignsOnly) ?? tracks.first(where: \.isSignsOnly))?.id
         }
-        return (english.first(where: { !$0.isSignsOnly }) ?? english.first)?.id
+        // Some groups tag the full English track with the audio's language:
+        // YURASUKA's Classroom of the Elite BD ships "Full Subtitles [MTBB]"
+        // as jpn beside an eng "Signs/Songs", and Sub landed on the signs.
+        let mislabeledFull = tracks.first { !$0.isSignsOnly && $0.isJapaneseAudio }
+        return (english.first(where: { !$0.isSignsOnly }) ?? mislabeledFull ?? english.first)?.id
     }
 }
 

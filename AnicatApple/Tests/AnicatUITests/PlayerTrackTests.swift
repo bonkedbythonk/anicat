@@ -55,6 +55,17 @@ struct PlayerTrackTests {
         #expect(PlayerTrack.preferredSubtitle(preferDub: false, tracks: tracks, explicit: nil) == "1")
     }
 
+    @Test("Sub takes a full track tagged Japanese over English signs")
+    func mislabeledFullTrack() {
+        // YURASUKA's Classroom of the Elite BD, as ffprobe reports it.
+        let tracks = [
+            track(id: "1", lang: "eng", title: "Signs/Songs [MTBB]", forced: true),
+            track(id: "2", lang: "jpn", title: "Full Subtitles [MTBB]"),
+        ]
+        #expect(PlayerTrack.preferredSubtitle(preferDub: false, tracks: tracks, explicit: nil) == "2")
+        #expect(PlayerTrack.preferredSubtitle(preferDub: true, tracks: tracks, explicit: nil) == "1")
+    }
+
     @Test("a forced track counts as signs even when the title does not say so")
     func forcedIsSigns() {
         let tracks = [

@@ -83,6 +83,11 @@ platform, and `scripts/build-xcframework.sh` run first (above).
 3. Open `Anicat.xcodeproj`, pick the `AnicatiOS` or `AnicatTV` scheme and your
    device, and run.
 
+An Apple TV pairs over the network. Put it on the same Wi-Fi as the Mac, open
+Settings > Remotes and Devices > Remote App and Devices on the TV, then pair it
+in Xcode under Window > Devices and Simulators. If the TV asks for Developer
+Mode, it is under Settings > Privacy & Security.
+
 Regenerate after any change to `project.yml`, and never edit the generated
 project. With a free Apple account the installed app stops opening after
 seven days; build and run it again. Releases carry an unsigned iPhone `.ipa`

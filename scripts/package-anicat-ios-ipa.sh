@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Builds the iPhone app and wraps it as an unsigned .ipa.
+# Builds the iPhone app, or the Apple TV app, and wraps it as an unsigned .ipa.
 #
 #   bash scripts/package-anicat-ios-ipa.sh
+#   bash scripts/package-anicat-ios-ipa.sh tvos
 #
 # Unsigned on purpose. Signing it would need a distribution certificate this
 # project does not have, and a development one would tie every download to a
@@ -20,7 +21,12 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERSION="$(tr -d '[:space:]' < "$ROOT/version.txt")"
 APPLE="$ROOT/AnicatApple"
 DERIVED="${ANICAT_IOS_DERIVED:-$APPLE/.build-ipa}"
-IPA="$APPLE/dist/Anicat-${VERSION}-ios.ipa"
+case "${1:-ios}" in
+    ios)  SCHEME=AnicatiOS; PLATFORM=iOS;  SDK=iphoneos ;;
+    tvos) SCHEME=AnicatTV;  PLATFORM=tvOS; SDK=appletvos ;;
+    *) echo "usage: $0 [ios|tvos]" >&2; exit 1 ;;
+esac
+IPA="$APPLE/dist/Anicat-${VERSION}-${1:-ios}.ipa"
 
 # The generated project is gitignored and regenerated, never edited. The proxy
 # is baked in here the same way the macOS packaging script bakes it, because
@@ -31,14 +37,14 @@ IPA="$APPLE/dist/Anicat-${VERSION}-ios.ipa"
 # also what leaves the bundle unsigned for the re-signer downstream.
 xcodebuild \
     -project "$APPLE/Anicat.xcodeproj" \
-    -scheme AnicatiOS \
+    -scheme "$SCHEME" \
     -configuration Release \
-    -destination 'generic/platform=iOS' \
+    -destination "generic/platform=$PLATFORM" \
     -derivedDataPath "$DERIVED" \
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
     build
 
-APP="$DERIVED/Build/Products/Release-iphoneos/AnicatiOS.app"
+APP="$DERIVED/Build/Products/Release-$SDK/$SCHEME.app"
 [ -d "$APP" ] || { echo "package-anicat-ios-ipa: no app at $APP" >&2; exit 1; }
 
 # An .ipa is a zip with the bundle under Payload/ and nothing else. The
@@ -46,7 +52,7 @@ APP="$DERIVED/Build/Products/Release-iphoneos/AnicatiOS.app"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/Payload"
-ditto "$APP" "$STAGE/Payload/AnicatiOS.app"
+ditto "$APP" "$STAGE/Payload/$SCHEME.app"
 
 mkdir -p "$APPLE/dist"
 rm -f "$IPA"

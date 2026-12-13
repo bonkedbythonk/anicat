@@ -24,6 +24,16 @@ packages:
   AnicatApple:
     path: .
 
+# A plain `xcodebuild build` leaves the debug map in the binary: absolute
+# object file paths, so the builder's home folder and username shipped in
+# every .ipa.
+settings:
+  configs:
+    Release:
+      DEPLOYMENT_POSTPROCESSING: YES
+      STRIP_INSTALLED_PRODUCT: YES
+      STRIP_STYLE: debugging
+
 targets:
   AnicatiOS:
     type: application

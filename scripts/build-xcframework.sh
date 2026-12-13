@@ -33,6 +33,20 @@ TARGETS=(aarch64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim aarch64-ap
 # here.
 export TVOS_DEPLOYMENT_TARGET="${TVOS_DEPLOYMENT_TARGET:-18.0}"
 
+# Panic and tracing locations are absolute source paths, so a release binary
+# carried the builder's home folder, username included, on about 1100 lines of
+# `strings`. The C that the cc crate compiles has its own __FILE__ asserts,
+# which RUSTFLAGS does not reach. Both compilers take the last matching prefix,
+# so $HOME, the catch-all, goes first. The repo root is deliberately not mapped:
+# core/target is shared by every worktree, and a per-worktree flag would rebuild
+# every dependency each time. $HOME already covers it.
+RUSTUP_DIR="$(rustup show home)"
+for map in "$HOME=/home" "$HOME/.cargo=/cargo" "$RUSTUP_DIR=/rustup"; do
+  RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$map"
+  CFLAGS="${CFLAGS:-} -ffile-prefix-map=$map"
+done
+export RUSTFLAGS CFLAGS
+
 cd "$CORE"
 for t in "${TARGETS[@]}"; do
   echo "==> cargo build --release --target $t"

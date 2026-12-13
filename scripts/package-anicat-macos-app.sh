@@ -52,6 +52,11 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 cp "$EXE_PATH" "$APP/Contents/MacOS/$EXE_NAME"
 chmod 755 "$APP/Contents/MacOS/$EXE_NAME"
+# The symbol table's debug map lists every object file by absolute path, home
+# folder and username included. Before codesign, which stripping would break.
+if [ "$CONFIG" = "release" ]; then
+    strip -S "$APP/Contents/MacOS/$EXE_NAME"
+fi
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

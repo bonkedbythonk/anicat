@@ -62,7 +62,9 @@ extension AppModel {
     /// empty. Shared by the swipe-back gesture, the detail page's close
     /// button, and the mouse back button/Alt+Left — matching the web, where
     /// all three call the same `closeDetail`.
-    public func closeDetail() {
+    ///
+    /// `animated: false` is for a page the back-swipe has already carried off.
+    public func closeDetail(animated: Bool = true) {
         activeDetailTask?.cancel()
         activeDetailExtrasTask?.cancel()
         guard let previous = detailHistory.popLast() else {
@@ -84,6 +86,19 @@ extension AppModel {
             #if os(macOS)
             HoverActivityMonitor.shared.suppressHoverUntilPointerMoves()
             #endif
+            // No morph back: the poster's page has already left the window.
+            // The transaction also stops the feed's `.animation(value:)`,
+            // under which a Discover card flew in from the page's poster.
+            // Not unpaired earlier, mid-slide: the swipe stalled halfway.
+            guard animated else {
+                var unanimated = Transaction()
+                unanimated.disablesAnimations = true
+                withTransaction(unanimated) {
+                    openingDetailSourceKey = nil
+                    selectedMediaDetails = nil
+                }
+                return
+            }
             withAnimation(.sumi(.morphReturn)) {
                 selectedMediaDetails = nil
             } completion: { [weak self] in
@@ -1001,6 +1016,8 @@ final class DetailSwipe {
     var width: CGFloat = 1
     /// From the release that finishes the close until the page is gone.
     var isFinishing = false
+    /// The page a finished swipe closed, hidden until it has unmounted.
+    var dismissedPage: Int64?
 
     var progress: CGFloat { min(max(offset / max(width, 1), 0), 1) }
 }

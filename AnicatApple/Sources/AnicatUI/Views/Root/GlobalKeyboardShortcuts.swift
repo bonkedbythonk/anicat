@@ -126,10 +126,10 @@ struct GlobalKeyboardShortcutsModifier: ViewModifier {
             swipe.offset = swipe.width
             swipe.isFinishing = true
         } completion: {
-            // Closed while `isFinishing` still holds, so the page leaves with
-            // no transition (see `RootView.detailTransition`) and the offset
-            // reset below never draws it back at x = 0.
-            model.closeDetail()
+            // Marked before the close: the page is still mounted when the
+            // offset resets below, and would be drawn back at x = 0.
+            swipe.dismissedPage = model.selectedMediaDetails?.id
+            model.closeDetail(animated: false)
             swipe.offset = 0
             swipe.isFinishing = false
         }

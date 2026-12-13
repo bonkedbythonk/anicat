@@ -1335,7 +1335,7 @@ public struct RootView: View {
                             onTabChanged: { model.currentDetailTab = $0 }
                         )
                         .sumiArrivalScope()
-                        .modifier(DetailSwipeOffset(swipe: model.detailSwipe))
+                        .modifier(DetailSwipeOffset(swipe: model.detailSwipe, page: details.id))
                         .id(details.id)
                         .sumiTransition(detailTransition)
                         .zIndex(2)
@@ -1435,8 +1435,8 @@ public struct RootView: View {
         // every click until something else redrew the window (owner: "it
         // stops registering a lot of things"; its onDisappear logged 59 s
         // after the swipe, against 0.8 s for a page closed on screen).
-        // `isFinishing` is set for the whole slide, so the page's last render
-        // before removal carries this transition.
+        // Measured since: the removal can still run an earlier render's fade,
+        // so `DetailSwipeOffset` also hides the page until it has unmounted.
         guard !model.detailSwipe.isFinishing else {
             return .asymmetric(insertion: arrive, removal: .identity)
         }
@@ -1775,10 +1775,22 @@ private struct FeedDepth: ViewModifier {
 /// The detail page following the trackpad back-swipe.
 private struct DetailSwipeOffset: ViewModifier {
     let swipe: DetailSwipe
+    let page: Int64
 
     func body(content: Content) -> some View {
         content
+            // The same title reopened before the old page left.
+            .onAppear { swipe.dismissedPage = nil }
+            .onDisappear {
+                if swipe.dismissedPage == page { swipe.dismissedPage = nil }
+            }
             .offset(x: swipe.offset)
+            // The removal keeps the fade of an earlier render, `.identity`
+            // never takes, and the offset is back at 0 by then: the page was
+            // redrawn over home for 0.35 s. Hidden, not parked off-screen,
+            // where the fade never runs and the page stays mounted.
+            .opacity(swipe.dismissedPage == page ? 0 : 1)
+            .allowsHitTesting(swipe.dismissedPage != page)
             .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { swipe.width = $0 }
     }
 }

@@ -1,13 +1,13 @@
 {
-  "originHash" : "e5f2d493d0961dc5a7e124be6fa0759e64a129633f3ad099ffeec66569b5f8ad",
+  "originHash" : "af9a28c702cf916a0f7db0eb610a8b570f5e92f3f9f6f8a62aec9322b088f5ba",
   "pins" : [
     {
       "identity" : "mpvkit",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/bonkedbythonk/MPVKit.git",
       "state" : {
-        "revision" : "3ccd40fc9aad3362350fbabf472d2365875e5a55",
-        "version" : "1.0.0-anicat.5"
+        "revision" : "3bf690fe74e8af3e70f833f58f23c318d83583e6",
+        "version" : "1.0.0-anicat.6"
       }
     }
   ],

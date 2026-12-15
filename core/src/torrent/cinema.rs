@@ -407,11 +407,13 @@ pub async fn find_movie_candidates(
             }
         }
 
-        // Knaben only when apibay is the problem, not when it answered and
-        // genuinely has nothing: a working apibay costs nothing extra, and a
-        // title truly absent from apibay is usually absent from Knaben too,
-        // so this is reached almost only on the network-failure path.
-        if all.is_empty() && !reached_server {
+        // Knaben whenever apibay left nothing usable, not only when it was
+        // unreachable. apibay answers with rows named "Pt 1", "Part1" or "P1"
+        // that the title match drops, so Mockingjay Part 1 came back with zero
+        // candidates for as long as apibay was up (measured: four runs, 0
+        // candidates, while Knaben had 36). A working apibay that already
+        // yielded candidates still costs nothing extra.
+        if all.is_empty() {
             if let Some(hits) = query_knaben(client, &query).await {
                 all.extend(collect_knaben(hits, &title_norm, criteria, true));
             }
@@ -595,6 +597,23 @@ mod tests {
         )
         .await;
         assert!(!found.is_empty(), "no candidates for Dune: Part Two");
+        assert!(found[0].seeders > 0);
+    }
+
+    /// Live. apibay answers this film with "Pt 1" / "Part1" / "P1" names that
+    /// the title match drops; the result must then come from Knaben instead
+    /// of being empty.
+    #[tokio::test]
+    #[ignore]
+    async fn a_film_apibay_names_oddly_still_resolves() {
+        let client = reqwest::Client::builder().user_agent("Anicat/5.0").build().unwrap();
+        let found = find_movie_candidates(
+            &client,
+            &["The Hunger Games: Mockingjay - Part 1".to_string()],
+            MovieCriteria { year: Some(2014), browser_client: false },
+        )
+        .await;
+        assert!(!found.is_empty(), "no candidates for Mockingjay Part 1");
         assert!(found[0].seeders > 0);
     }
 }

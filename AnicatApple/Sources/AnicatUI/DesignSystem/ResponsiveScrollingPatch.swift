@@ -67,14 +67,26 @@ public enum ResponsiveScrollingPatch {
                 // to both axes (logged: "wants h yes v yes" for the tab
                 // strip, the season picker and a 1856pt shelf), and the
                 // vertical page is the only one that answers no to it.
-                let isShelf = MainActor.assumeIsolated {
+                // Only on a panel faster than 60 Hz. The non-responsive path
+                // moves content every second refresh, which is 60 Hz on a
+                // 120 Hz panel but 30 Hz on a 60 Hz one (MacBook Air): a
+                // user there reported shelves jittery and "very slow" while
+                // Finder was fine [GUESS cause, not measured]. A 60 Hz panel
+                // keeps shelves responsive and takes the dropped vertical
+                // swipe instead. No screen yet reads as fast, the old
+                // behaviour.
+                nonisolated(unsafe) let joining = window as? NSWindow
+                let fastPanel = MainActor.assumeIsolated {
+                    (joining?.screen?.maximumFramesPerSecond ?? 120) > 60
+                }
+                let isShelf = fastPanel && MainActor.assumeIsolated {
                     scrollView.wantsForwardedScrollEvents(for: .horizontal)
                 }
                 MainActor.assumeIsolated {
                     let doc = scrollView.documentView?.frame.size ?? .zero
                     let wantsH = scrollView.wantsForwardedScrollEvents(for: .horizontal)
                     let wantsV = scrollView.wantsForwardedScrollEvents(for: .vertical)
-                    PlayerLog.write(String(format: "[scroll] joins window: wants h %@ v %@ h-scroller %@ v-scroller %@ document %.0fx%.0f -> %@", wantsH ? "yes" : "no", wantsV ? "yes" : "no", scrollView.hasHorizontalScroller ? "yes" : "no", scrollView.hasVerticalScroller ? "yes" : "no", doc.width, doc.height, isShelf ? "shelf (non-responsive)" : "page (responsive)"))
+                    PlayerLog.write(String(format: "[scroll] joins window: wants h %@ v %@ h-scroller %@ v-scroller %@ document %.0fx%.0f -> %@", wantsH ? "yes" : "no", wantsV ? "yes" : "no", scrollView.hasHorizontalScroller ? "yes" : "no", scrollView.hasVerticalScroller ? "yes" : "no", doc.width, doc.height, isShelf ? "shelf (non-responsive)" : (fastPanel ? "page (responsive)" : "60 Hz panel (responsive)")))
                 }
                 if isShelf { object_setClass(object, shelfClass) }
             }

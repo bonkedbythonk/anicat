@@ -24,6 +24,10 @@ struct PhoneDetailView: View {
     @State private var showTrailer = false
     @State private var showListSheet = false
     @State private var showGallery = false
+    /// The episode whose releases the source sheet lists.
+    @State private var sourceEpisode: Int?
+    /// Nil while the indexers are being searched.
+    @State private var sourceReleases: [MediaDetailView.ReleaseCandidateItem]?
 
     /// A manga's first segment lists chapters, a light novel's lists
     /// volumes. Same slot, same enum: the label is the only thing that
@@ -127,6 +131,9 @@ struct PhoneDetailView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { listButton }
             ToolbarItem(placement: .topBarTrailing) { listMenu }
+        }
+        .sheet(isPresented: Binding(get: { sourceEpisode != nil }, set: { if !$0 { sourceEpisode = nil } })) {
+            sourceSheet
         }
         .sheet(isPresented: $showListSheet) {
             listSheet
@@ -459,6 +466,14 @@ struct PhoneDetailView: View {
                 Label("Download", anicat: "arrow.down.circle")
             }
         }
+        // The only way to a release when Play finds nothing: the player's
+        // own list needs a player, and a failed resolve never opens one.
+        Button {
+            sourceReleases = nil
+            sourceEpisode = episode.number
+        } label: {
+            Label("Choose source…", anicat: "square.stack.3d.up")
+        }
         // The phone had no way to take a watch back. A
         // stream that failed on open still recorded one, and
         // the only undo lived in the Mac's History view.
@@ -495,6 +510,22 @@ struct PhoneDetailView: View {
     /// Absent, not disabled, when no Mac is advertising: a menu item that
     /// explains itself only after being pressed is worse than one that is
     /// not there.
+    private var sourceSheet: some View {
+        ServerPickerView(
+            isLoading: sourceReleases == nil,
+            candidates: sourceReleases ?? [],
+            onSelect: { name in
+                guard let number = sourceEpisode else { return }
+                sourceEpisode = nil
+                model.playGuardedByCellular { play(number, release: name) }
+            }
+        )
+        .task(id: sourceEpisode) {
+            guard let number = sourceEpisode else { return }
+            sourceReleases = await model.loadReleaseCandidates(episode: number)
+        }
+    }
+
     @ViewBuilder
     private func playOnMac(_ number: Int) -> some View {
         if let node = BonjourDiscovery.shared.discoveredMacNode,
@@ -581,7 +612,7 @@ struct PhoneDetailView: View {
         }
     }
 
-    private func play(_ number: Int) {
+    private func play(_ number: Int, release: String? = nil) {
         guard let details = model.selectedMediaDetails else { return }
         model.activeResolveTask?.cancel()
         model.activeResolveTask = Task {
@@ -594,7 +625,8 @@ struct PhoneDetailView: View {
                     catalog: model.playbackCatalogForOpenDetail,
                     catalogId: details.id,
                     episode: Int64(number),
-                    title: details.title
+                    title: details.title,
+                    chosenName: release
                 )
             } catch is CancellationError {
                 // The viewer cancelled the "Finding a stream" overlay.

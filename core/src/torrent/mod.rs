@@ -1525,7 +1525,7 @@ impl TorrentManager {
             return Err(if movie.is_some() || series_criteria.is_some() {
                 format!("No torrent found for '{}'", titles[0])
             } else {
-                format!("No HD torrent found for '{}' episode {}", titles[0], episode)
+                format!("No torrent found for '{}' episode {}", titles[0], episode)
             });
         }
 

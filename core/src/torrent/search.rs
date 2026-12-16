@@ -1337,11 +1337,11 @@ const SPECIAL_WORDS: &[&str] = &["sp", "special", "specials", "ova", "ovas", "oa
 /// nearly dead.
 const SD_PENALTY: i64 = 400;
 
-/// A release whose name states no resolution scores this far below the same
-/// name in 1080p: below 720p, and far enough that one naming its episode
-/// still ranks under a 1080p pack that names none. These are mostly DVD-era
-/// encodes, a last resort when nothing states HD.
-const UNSTATED_RESOLUTION_PENALTY: i64 = 2 * SD_PENALTY;
+/// A release that states no resolution, or one under 720p, scores this far
+/// below the same name in 1080p: below 720p, and far enough that one naming
+/// its episode still ranks under a 1080p pack that names none. These are mostly
+/// DVD-era encodes, a last resort when nothing states HD.
+const BELOW_720P_PENALTY: i64 = 2 * SD_PENALTY;
 
 /// How far a release whose name advertises a codec no browser can decode is
 /// pushed down when the stream is bound for a `<video>` element.
@@ -1513,17 +1513,12 @@ fn score_release(
     }
     let hd = name_norm.contains("1080");
     let stated_sd = name_norm.contains("720");
-    // A name stating no resolution at all is ranked below every 720p release
-    // rather than dropped: much of the SD-era back catalog is named that way
-    // ("Vampire Knight (Complete Series) [Dual Audio]", "[coldhell] Vampire
-    // Knight"), and dropping them left one thin release to play. Anything that
-    // states a resolution below 720p, or says DVD, is still rejected.
-    let unstated = !hd
-        && !stated_sd
-        && !regex_lite::Regex::new(r"\d{3,4}p\b|\d{3,4}x\d{3,4}|\bdvd(?:rip)?\b").unwrap().is_match(&name_norm);
-    if !hd && !stated_sd && !unstated {
-        return None;
-    }
+    // Anything else, 480p and DVD included, ranks below every 720p release
+    // rather than being dropped. xxxHOLiC (2006) exists only in SD: rejecting
+    // a stated 576p or 480p threw away its 83-seeder pack and left one
+    // 4-seeder dual-audio release, and the SD-era back catalog that states no
+    // resolution at all ("[coldhell] Vampire Knight") is the same case.
+    let below_720p = !hd && !stated_sd;
     let stripped = strip_noise(name);
     let (exact, range) = parse_episode(&stripped);
     let ep = episode as f64;
@@ -1577,8 +1572,8 @@ fn score_release(
         }
         _ => return None,
     };
-    if unstated {
-        score -= UNSTATED_RESOLUTION_PENALTY;
+    if below_720p {
+        score -= BELOW_720P_PENALTY;
     } else if !hd {
         score -= SD_PENALTY;
     }
@@ -3423,8 +3418,9 @@ mod tests {
             "SD_PENALTY must exceed the maximum seeder bonus"
         );
         assert!(sd + seeder_score(SEEDER_SATURATION) < hd);
-        // Anything below 720p is still rejected outright.
-        assert!(score_release("[Grp] Toradora - 01 ~ 25 [480p DVD]", &q, &[], &NO_SIBLINGS, crit(13, false, false)).is_none());
+        // Below 720p ranks under 720p even with a saturated swarm, but stays.
+        let (low, _) = score_release("[Grp] Toradora - 01 ~ 25 [480p DVD]", &q, &[], &NO_SIBLINGS, crit(13, false, false)).unwrap();
+        assert!(low + seeder_score(SEEDER_SATURATION) < sd);
     }
 
     /// Vampire Knight (AniList 3457, 13 episodes; sibling "Vampire Knight:
@@ -3461,10 +3457,8 @@ mod tests {
                 // with a saturated swarm against a dead one.
                 assert!(s + seeder_score(SEEDER_SATURATION) < g - SD_PENALTY, "{name}: {s}");
             }
-            // Still rejected: an explicit sub-720p resolution, and the
-            // sibling's own releases.
+            // Still rejected: the sibling's own releases.
             for name in [
-                "[Erai-raws] Vampire Knight - 01 ~ 13 [480p][Multiple Subtitle]",
                 "[Exiled-Destiny] Vampire Knight Guilty [Dual Audio]",
                 "[Erai-raws] Vampire Knight Guilty - 01 ~ 13 [480p][Multiple Subtitle]",
                 "[DeadFish] Vampire Knight Guilty- Batch [DVD][480p][MP4][AAC]",

@@ -200,51 +200,47 @@
   textarea.field { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: 12px; min-height: 12rem; }
 
   /* ---- shell ---- */
-  /* The Mac rail (SidebarView.swift): 200pt, words only, Browse and System
-     captions, a rounded wash inset from the edges where a source list marks
-     its row, the paw as a 10% watermark and a Search anything row at the foot.
-     It had icons and a 3px accent bar, which the Mac dropped as an
-     admin-dashboard nav. */
-  .shell { display: grid; grid-template-columns: 200px minmax(0, 1fr); min-height: 100vh; }
+  /* The Mac rail (SidebarView.swift): 72pt of icons. Names live in each
+     button's tooltip and accessibility label. */
+  .shell { display: grid; grid-template-columns: 72px minmax(0, 1fr); min-height: 100vh; }
   aside.side {
-    position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; padding: .75rem 0 1rem;
+    position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 14px 0;
     background: var(--card); box-shadow: inset -1px 0 0 var(--line);
   }
-  nav.nav { display: flex; flex-direction: column; padding-bottom: 8px; }
-  nav.nav .grp { font-size: 11.5px; color: var(--muted); padding: 16px 20px 6px; font-variant-numeric: tabular-nums; }
+  nav.nav { display: flex; flex-direction: column; align-items: center; gap: 6px; }
   nav.nav a {
-    display: flex; align-items: center; margin: 0 8px; padding: 7px 8px 7px 12px; min-height: 37px; border-radius: var(--r-sm);
-    color: color-mix(in srgb, var(--fg) 70%, transparent); font-size: 13px; transition: color .15s, background .15s;
+    display: grid; place-items: center; width: 38px; height: 37px; border-radius: 10px;
+    color: color-mix(in srgb, var(--fg) 45%, transparent); transition: color .15s, background .15s;
   }
+  nav.nav a svg { width: 19px; height: 19px; }
   nav.nav a:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 4%, transparent); }
-  nav.nav a[aria-current=page] { color: var(--fg); font-weight: 600; background: color-mix(in srgb, var(--fg) 8%, transparent); }
-  /* Royal Neon and Night City tint the active row with the accent instead. */
+  nav.nav a[aria-current=page] { color: var(--fg); background: color-mix(in srgb, var(--fg) 8%, transparent); }
+  nav.nav a img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; background: var(--card-2); }
   [data-skin=royal] nav.nav a[aria-current=page], [data-skin=cyber] nav.nav a[aria-current=page] {
-    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent);
   }
+  nav.nav a.first { margin-bottom: 6px; }
   .side .grow { flex: 1; }
   /* The sign-in page's heading. */
   .brand { display: flex; align-items: center; gap: .55rem; font-weight: 700; letter-spacing: -.01em; }
   .brand svg { width: 22px; height: 22px; color: var(--accent); }
-  .mark { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0 16px 12px; }
-  .mark svg { width: 80px; height: 80px; color: var(--fg); opacity: .1; }
-  .mark .slash { font-size: 11.5px; }
-  .who { display: flex; align-items: center; gap: .6rem; margin: 0 16px; padding: .3rem 0 .6rem; font-size: 12.5px; }
-  .who img { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; background: var(--card-2); }
-  .who .muted { font-size: 11.5px; }
-  .sfind { display: flex; justify-content: space-between; align-items: baseline; margin: 0 16px; padding: 10px 4px 2px; box-shadow: inset 0 1px 0 var(--line); font-size: 12.5px; color: var(--muted); }
-  .sfind:hover { color: var(--fg); }
-  .sfind kbd { font: inherit; font-size: 11px; opacity: .7; }
-  .side-foot { font-size: 11.5px; color: var(--faint); padding: .5rem 20px 0; font-variant-numeric: tabular-nums; }
-
-  main#view { min-width: 0; padding: 0 0 7rem; }
-  .page { max-width: 1240px; margin: 0 auto; padding: 2.5rem 2.5rem 0; animation: rise .32s cubic-bezier(.2, .8, .2, 1); }
+  main#view { position: relative; min-width: 0; padding: 0 0 7rem; }
+  .page { position: relative; max-width: 1240px; margin: 0 auto; padding: 2.5rem 2.5rem 0; animation: rise .32s cubic-bezier(.2, .8, .2, 1); }
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
   @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
 
   /* SumiPageHeader and SumiSectionHeader: 19pt and 15pt semibold, tight tracking. */
   h1 { font-size: 19px; font-weight: 600; letter-spacing: -.3px; margin: .2rem 0 1rem; }
   h2 { font-size: 15px; font-weight: 600; letter-spacing: -.2px; margin: 0; }
+  /* SumiPageHeader: the title with the media switch beside it. */
+  .phead { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem 1.4rem; margin: 0 0 1.3rem; }
+  .phead h1 { margin: 0; }
+  .phead .slash { font-size: 12px; }
+  .back {
+    position: absolute; top: 1rem; left: 1.5rem; z-index: 2; display: inline-flex; align-items: center; gap: .2rem;
+    background: none; border: 0; cursor: pointer; font-size: 12.5px; font-weight: 500; padding: .2rem .4rem;
+  }
+  .back svg { width: 14px; height: 14px; }
   .muted { color: var(--muted); }
   .faint { color: var(--faint); }
   .error { color: var(--danger); }
@@ -259,24 +255,15 @@
   .banner code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 12px; background: var(--card); padding: .25rem .5rem; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line); overflow-x: auto; white-space: nowrap; max-width: 100%; }
 
   /* ---- hero ---- */
-  .hero {
-    position: relative; min-height: 400px; display: flex; align-items: flex-end; overflow: hidden;
-    margin: 0 0 1.25rem; isolation: isolate;
-  }
-  .hero .art { position: absolute; inset: 0; z-index: -2; background: var(--card); }
-  .hero .art img { width: 100%; height: 100%; object-fit: cover; object-position: center 25%; opacity: 0; transition: opacity .6s; }
+  .hero { display: grid; grid-template-columns: minmax(0, 432px) minmax(0, 1fr); gap: 1.6rem; align-items: center; margin: 0 0 .4rem; }
+  .hero .art { position: relative; aspect-ratio: 16 / 9; border-radius: var(--r-lg); overflow: hidden; background: var(--card); }
+  .hero .art img { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .6s; }
   .hero .art img.in { opacity: 1; }
-  .hero::after {
-    content: ""; position: absolute; inset: 0; z-index: -1;
-    background:
-      linear-gradient(90deg, var(--bg) 0%, color-mix(in srgb, var(--bg) 88%, transparent) 30%, color-mix(in srgb, var(--bg) 25%, transparent) 70%, transparent 100%),
-      linear-gradient(0deg, var(--bg) 0%, transparent 45%);
-  }
-  .hero .copy { padding: 2.5rem 2.5rem 1.5rem; max-width: 640px; display: flex; flex-direction: column; gap: .7rem; }
-  .hero .eyebrow { font-size: 12.5px; color: var(--accent); font-weight: 600; }
-  .hero h1 { font-size: 38px; line-height: 1.1; margin: 0; }
-  .hero p.syn { margin: 0; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; max-width: 60ch; }
-  .hero .row { display: flex; gap: .6rem; flex-wrap: wrap; margin-top: .35rem; }
+  .hero .copy { min-width: 0; display: flex; flex-direction: column; gap: .55rem; align-items: flex-start; }
+  .hero .eyebrow { font-size: 12px; color: var(--muted); }
+  .hero h1 { font-size: 26px; line-height: 1.15; margin: 0; }
+  .hero p.syn { margin: 0; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 60ch; }
+  .hero .row { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .45rem; }
   .hero.skeleton .copy { opacity: 0; }
 
   /* ---- shelves ---- */
@@ -339,57 +326,65 @@
   @keyframes shimmer { to { background-position: -200% 0; } }
 
   /* ---- title page ---- */
-  .backdrop { position: relative; height: 340px; overflow: hidden; margin-bottom: -210px; isolation: isolate; }
+  /* Masked, not faded into the ground colour: a skin with a page picture showed
+     the banner's end as a solid band across the synopsis. */
+  .backdrop { position: relative; height: 320px; overflow: hidden; margin-bottom: -264px; -webkit-mask-image: linear-gradient(#000 35%, transparent 96%); mask-image: linear-gradient(#000 35%, transparent 96%); }
   .backdrop img { width: 100%; height: 100%; object-fit: cover; object-position: center 30%; opacity: 0; transition: opacity .6s; }
-  .backdrop img.in { opacity: .55; }
-  .backdrop::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, var(--bg) 8%, color-mix(in srgb, var(--bg) 40%, transparent) 70%, color-mix(in srgb, var(--bg) 20%, transparent)); }
-  .tp { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 2.2rem; position: relative; }
-  .tp .cover { width: 230px; aspect-ratio: 2 / 3; border-radius: 14px; overflow: hidden; background: var(--card); box-shadow: 0 16px 44px var(--shade); }
+  .backdrop img.in { opacity: .6; }
+  .tp { display: grid; grid-template-columns: 144px minmax(0, 1fr); gap: 1.4rem; position: relative; align-items: end; }
+  .tp .cover { width: 144px; aspect-ratio: 2 / 3; border-radius: var(--r-lg); overflow: hidden; background: var(--card); box-shadow: 0 12px 32px var(--shade); }
   .tp .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .tp h1 { font-size: 32px; line-height: 1.12; margin: 2.2rem 0 .3rem; }
-  .tp .alt { color: var(--muted); font-size: 13px; margin-bottom: .55rem; }
-  .tp .meta { font-size: 12.5px; display: flex; flex-wrap: wrap; row-gap: .2rem; }
-  .tp .syn { max-width: 72ch; color: color-mix(in srgb, var(--fg) 84%, transparent); margin: .9rem 0 0; }
-  .tp .syn.clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin: 1.2rem 0 0; }
+  .tp h1 { font-size: 26px; line-height: 1.15; margin: 0 0 .3rem; }
+  .tp .alt { color: var(--muted); font-size: 12.5px; margin-bottom: .3rem; }
+  .tp .meta { font-size: 12px; display: flex; flex-wrap: wrap; row-gap: .2rem; }
+  .synopsis { margin: 1.1rem 0 0; max-width: 78ch; }
+  .synopsis .syn { margin: 0; color: var(--muted); }
+  .synopsis .syn.clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; margin: .9rem 0 0; }
+  .actions .btn { min-height: 36px; }
+  .actions .btn.primary { padding: 0 20px; font-size: 13px; }
   .actions .gap { flex: 0 0 .2rem; }
   .fav { background: none; border: 0; cursor: pointer; color: var(--muted); padding: .3rem; display: inline-flex; border-radius: 8px; }
   .fav svg { width: 20px; height: 20px; }
   .fav[aria-pressed=true] { color: var(--accent); }
   .fav[aria-pressed=true] svg path { fill: currentColor; }
 
-  .tabs { display: flex; gap: 1.5rem; margin: 2.2rem 0 1.1rem; box-shadow: inset 0 -1px 0 var(--line); }
+  .tabs { display: flex; gap: 1.2rem; margin: 1.6rem 0 1rem; box-shadow: inset 0 -1px 0 var(--line); }
   .tabs button {
-    background: none; border: 0; padding: .55rem 0; cursor: pointer; color: var(--muted); font-size: 14px; position: relative;
+    background: none; border: 0; padding: .55rem 0; cursor: pointer; color: var(--muted); font-size: 12.5px; position: relative;
   }
   .tabs button:hover { color: var(--fg); }
   .tabs button[aria-selected=true] { color: var(--fg); font-weight: 600; }
   .tabs button[aria-selected=true]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--accent); border-radius: 2px; }
   .tabs .count { color: var(--faint); font-weight: 400; margin-left: .3rem; font-size: 12px; }
 
-  .groups { display: flex; flex-wrap: wrap; gap: .1rem .3rem; margin-bottom: 1rem; }
+  .groups { display: flex; flex-wrap: wrap; gap: .1rem .3rem; margin: 0 0 .4rem; }
   .groups button { background: none; border: 0; cursor: pointer; color: var(--faint); padding: .2rem .4rem; font-size: 13px; border-radius: 6px; font-variant-numeric: tabular-nums; }
   .groups button:hover { color: var(--muted); }
   .groups button[aria-pressed=true] { color: var(--fg); font-weight: 600; background: var(--card); }
 
-  .eps { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 1.2rem 1rem; }
-  .ep { display: flex; flex-direction: column; gap: .4rem; min-width: 0; }
-  .ep .frame { aspect-ratio: 16 / 9; cursor: pointer; border: 0; padding: 0; display: block; width: 100%; }
+  .eps { max-width: 960px; }
+  .ep { display: grid; grid-template-columns: 26px 123px minmax(0, 1fr) auto; grid-template-rows: auto auto; align-content: center; column-gap: 1rem; row-gap: .15rem; padding: .5rem 0; box-shadow: inset 0 -1px 0 var(--line); }
+  .ep .hd, .ep .hd { display: contents; }
+  .ep .n { grid-column: 1; grid-row: 1 / 3; align-self: center; justify-self: center; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .ep .frame { grid-column: 2; grid-row: 1 / 3; }
+  .ep .t { grid-column: 3; grid-row: 1; align-self: end; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 550; }
+  .ep .ft { grid-column: 3; grid-row: 2; align-self: start; }
+  .ep .acts { grid-column: 4; grid-row: 1 / 3; align-self: center; display: flex; gap: .9rem; }
+  .ep .frame { aspect-ratio: 16 / 9; cursor: pointer; border: 0; padding: 0; display: block; width: 100%; border-radius: var(--r-sm); }
   .ep .frame:disabled { cursor: default; }
   .ep .frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .ep .frame .ph { position: absolute; inset: 0; display: grid; place-items: center; font-size: 28px; font-weight: 700; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .ep .frame .ph { position: absolute; inset: 0; display: grid; place-items: center; font-size: 18px; font-weight: 700; color: var(--faint); font-variant-numeric: tabular-nums; }
   .ep .frame .play { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; transition: opacity .18s; background: color-mix(in srgb, var(--bg) 35%, transparent); }
   .ep .frame:hover .play, .ep .frame:focus-visible .play { opacity: 1; }
   .ep .frame:disabled .play { display: none; }
   .ep .tick { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: color-mix(in srgb, var(--bg) 60%, transparent); }
   .ep .tick > i { display: block; height: 100%; background: var(--gauge); }
   .ep.watched .frame img { opacity: .55; }
-  .ep .hd { display: flex; gap: .5rem; align-items: baseline; font-size: 13px; }
-  .ep .hd .n { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
-  .ep .hd .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
   .ep .ft { display: flex; gap: .2rem .75rem; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--muted); }
-  .ep .ft .grow { flex: 1; }
-  .ep .ft .link, .ep .ft .lk { font-size: 12px; }
+  .ep .acts .lk { font-size: 12px; }
+  .ep .frame .play-dot { width: 30px; height: 30px; }
+  .ep .frame .play-dot svg { width: 13px; height: 13px; }
   .lk { background: none; border: 0; padding: 0; cursor: pointer; color: var(--muted); }
   .lk:hover { color: var(--fg); }
 
@@ -424,7 +419,13 @@
   .searchbar kbd { font: 11px "Cascadia Mono", Consolas, monospace; color: var(--faint); padding: .15rem .4rem; border-radius: 5px; box-shadow: inset 0 0 0 1px var(--line); margin-right: .4rem; }
   .filters { display: flex; flex-wrap: wrap; gap: .2rem 1.1rem; margin: .8rem 0 1.4rem; align-items: center; }
   .filters .clear { margin-left: auto; }
-  .libbar { display: flex; flex-wrap: wrap; gap: .6rem 1.2rem; align-items: center; margin: 0 0 1.3rem; }
+  .libbar { display: flex; flex-wrap: wrap; gap: .6rem 1.2rem; align-items: center; margin: 0 0 1.3rem; padding-bottom: .45rem; border-bottom: 1px solid var(--line); }
+  .libcount { margin: -.8rem 0 1.1rem; }
+  .meta .new { color: var(--accent); font-weight: 600; }
+  .lrow { display: grid; grid-template-columns: 36px minmax(0, 1fr) 200px 48px; gap: .9rem; align-items: center; padding: .5rem 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .lrow img, .lrow .ph { width: 36px; height: 54px; border-radius: 6px; object-fit: cover; background: var(--card-2); }
+  .lrow .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lrow .meta:last-child { text-align: right; }
   .libbar .grow { flex: 1; }
   .libbar input.field { width: 220px; padding: .45rem .7rem; }
   .statuses { display: flex; flex-wrap: wrap; gap: .1rem 1.1rem; }
@@ -459,14 +460,26 @@
   .nowline::after { content: ""; flex: 1; height: 1px; background: var(--accent); opacity: .6; }
 
   /* ---- stats ---- */
-  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: .8rem; margin-bottom: 1.8rem; }
-  .tile { background: var(--card); border-radius: var(--r-xl); box-shadow: inset 0 0 0 1px var(--line); padding: 1rem 1.1rem; }
-  .tile .v { font-size: 28px; font-weight: 680; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-  .tile .k { font-size: 12.5px; color: var(--muted); }
   .panel { background: var(--card); border-radius: var(--r-xl); box-shadow: inset 0 0 0 1px var(--line); padding: 1.1rem 1.25rem; margin-bottom: 1.2rem; }
   .panel h2 { margin-bottom: .9rem; }
-  .panel svg { display: block; max-width: 100%; }
-  .two { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 1.2rem; }
+  .sect { border-top: 1px solid var(--line); padding-top: 1rem; margin-top: 1.5rem; }
+  .sect h2 { margin-bottom: .8rem; }
+  .months { display: flex; align-items: flex-end; gap: 3px; }
+  .months div { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; text-align: center; font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .months i { margin: .2rem 14% 0; border-radius: 2px; background: var(--accent); opacity: .7; border-bottom: 0; }
+  .months span:last-child { border-top: 1px solid var(--line); padding-top: .2rem; }
+  .months .v { font-size: 10px; min-height: 1.2em; }
+  .hours { display: flex; align-items: flex-end; gap: 3px; height: 48px; margin: .6rem 0 .3rem; }
+  .hours i { flex: 1; border-radius: 2px; background: var(--accent); opacity: .45; }
+  .hours i.peak { opacity: 1; }
+  .hours i.none { opacity: .15; }
+  .hour-labels { display: grid; grid-template-columns: repeat(4, 1fr); margin-bottom: .5rem; }
+  .headline { font-size: 17px; margin: 0 0 1.1rem; }
+  .headline b { color: var(--accent); }
+  .genres { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: .7rem; }
+  .genres button { display: flex; align-items: flex-end; height: 68px; padding: .7rem; text-align: left; font-weight: 600; font-size: 13px; cursor: pointer; color: var(--fg); background: var(--card); border: 0; border-radius: var(--r-xl); box-shadow: inset 0 0 0 1px var(--line); }
+  .genres button:hover { box-shadow: inset 0 0 0 1px var(--accent); }
+  .shelf-head + .slash { margin: -.3rem 0 .7rem; }
   .toprow { display: grid; grid-template-columns: 22px 36px minmax(0, 1fr) auto; gap: .8rem; align-items: center; padding: .4rem 0; font-size: 13px; }
   .toprow img, .toprow .ph { width: 36px; height: 50px; border-radius: 6px; object-fit: cover; background: var(--card-2); }
   .toprow .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -474,6 +487,10 @@
 
   /* ---- settings ---- */
   .settings { max-width: 760px; }
+  .switch { width: 38px; height: 22px; border-radius: 11px; border: 0; padding: 2px; cursor: pointer; background: var(--card-2); box-shadow: inset 0 0 0 1px var(--line); display: inline-flex; transition: background .15s; }
+  .switch i { width: 18px; height: 18px; border-radius: 50%; background: var(--fg); transition: transform .15s; }
+  .switch[aria-checked=true] { background: var(--accent); }
+  .switch[aria-checked=true] i { transform: translateX(16px); }
   .set { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .3rem 1.5rem; align-items: center; padding: 1rem 0; box-shadow: 0 1px 0 var(--line); }
   .set .k { font-weight: 600; }
   .set .h { grid-column: 1; font-size: 12.5px; color: var(--muted); }
@@ -518,7 +535,7 @@
   .toast.error { background: var(--danger); color: #fff; }
 
   .np {
-    position: fixed; left: 200px; right: 0; bottom: 0; z-index: 40; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 1rem; align-items: center;
+    position: fixed; left: 72px; right: 0; bottom: 0; z-index: 40; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 1rem; align-items: center;
     background: var(--card); box-shadow: inset 0 1px 0 var(--line); padding: .6rem 2.5rem .7rem;
   }
   .np img, .np .ph { width: 44px; height: 62px; border-radius: 7px; object-fit: cover; background: var(--card-2); }
@@ -555,27 +572,26 @@
   }
   [data-skin=dusk] { --head: "Anicat Mincho", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Yu Mincho", serif; --cells: 24; }
   [data-skin=cyber] { --head: "Anicat Rajdhani", "Bahnschrift SemiCondensed", "Bahnschrift", "Arial Narrow", "Segoe UI", sans-serif; --cells: 12; }
-  :is([data-skin=cyber], [data-skin=dusk]) :is(nav.nav a, .btn, input.field, textarea.field, .menu-btn, .frame, .toast, .rel, .slot, .skin i, .popover, .days button, .panel, .tile, .person, .searchbar, .tp .cover, .modal) { corner-shape: bevel; }
+  :is([data-skin=cyber], [data-skin=dusk]) :is(nav.nav a, .btn, input.field, textarea.field, .menu-btn, .frame, .toast, .rel, .slot, .skin i, .popover, .days button, .panel, .genres button, .person, .searchbar, .tp .cover, .modal) { corner-shape: bevel; }
   [data-skin=cyber] nav.nav a { border-radius: 0 var(--r-sm) 0 var(--r-sm); }
   [data-skin=cyber] :is(.btn, input.field, textarea.field, .menu-btn, .frame, .toast, .rel, .slot, .skin i) { border-radius: 0 var(--r-md) 0 var(--r-md); }
   [data-skin=cyber] :is(.popover, .days button, .person.va) { border-radius: 0 var(--r-lg) 0 var(--r-lg); }
-  [data-skin=cyber] :is(.panel, .tile, .person, .searchbar, .tp .cover) { border-radius: 0 var(--r-xl) 0 var(--r-xl); }
+  [data-skin=cyber] :is(.panel, .genres button, .person, .searchbar, .tp .cover) { border-radius: 0 var(--r-xl) 0 var(--r-xl); }
   [data-skin=cyber] .modal { border-radius: 0 16px 0 16px; }
 
   /* Cards and posters: brackets on Night City, a second frame inset 3px at 40%
      accent on Evangelion, and the hovered poster's accent outline on both. */
-  :is([data-skin=cyber], [data-skin=dusk]) :is(.panel, .tile, .person) { position: relative; }
-  :is([data-skin=cyber], [data-skin=dusk]) :is(.panel, .tile, .person)::before,
+  :is([data-skin=cyber], [data-skin=dusk]) :is(.panel, .person) { position: relative; }
+  :is([data-skin=cyber], [data-skin=dusk]) :is(.panel, .person)::before,
   [data-skin=dusk] .frame::before { content: ""; position: absolute; pointer-events: none; }
-  [data-skin=cyber] :is(.panel, .tile, .person)::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; corner-shape: inherit; }
-  [data-skin=cyber] :is(.panel, .tile, .person, .frame)::after { background: var(--brackets); }
-  [data-skin=dusk] :is(.panel, .tile, .person)::before, [data-skin=dusk] .frame::before {
+  [data-skin=cyber] :is(.panel, .person)::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; corner-shape: inherit; }
+  [data-skin=cyber] :is(.panel, .person, .frame)::after { background: var(--brackets); }
+  [data-skin=dusk] :is(.panel, .person)::before, [data-skin=dusk] .frame::before {
     inset: 3px; border-radius: calc(var(--r-md) - 3px); corner-shape: bevel; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
   }
-  [data-skin=dusk] :is(.panel, .tile, .person)::before { border-radius: calc(var(--r-xl) - 3px); }
+  [data-skin=dusk] :is(.panel, .person)::before { border-radius: calc(var(--r-xl) - 3px); }
   [data-skin=cyber] .pc:hover .frame { box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 45%, transparent); }
   :is([data-skin=cyber], [data-skin=dusk]) .pc:hover .frame::after { box-shadow: inset 0 0 0 1px var(--accent); }
-  [data-skin=cyber] nav.nav a[aria-current=page] { box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 25%, transparent); }
 
   /* Headings: condensed bold on Night City, heavy serif on Evangelion; page and
      section titles upper case. Page titles carry a 36x2 accent underline (Night
@@ -587,10 +603,10 @@
   :is([data-skin=cyber], [data-skin=dusk]) .page > h1::after { content: ""; display: block; margin-top: 6px; }
   [data-skin=cyber] .page > h1::after { width: 36px; height: 2px; background: var(--accent); }
   [data-skin=dusk] .page > h1::after { width: 44px; height: 5px; background: var(--hazard); }
-  :is([data-skin=cyber], [data-skin=dusk]) :is(.shelf-head h2, .settings h2, .panel h2) { display: flex; align-items: center; gap: 8px; flex: 1; color: var(--accent); }
-  :is([data-skin=cyber], [data-skin=dusk]) :is(.shelf-head h2, .settings h2, .panel h2)::before { content: ""; flex: none; width: 6px; height: 6px; background: var(--accent); }
-  [data-skin=dusk] :is(.shelf-head h2, .settings h2, .panel h2)::before { width: 22px; background: var(--hazard); }
-  :is([data-skin=cyber], [data-skin=dusk]) :is(.shelf-head h2, .settings h2, .panel h2)::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  :is([data-skin=cyber], [data-skin=dusk]) :is(.shelf-head h2, .settings h2, .panel h2, .sect h2) { display: flex; align-items: center; gap: 8px; flex: 1; color: var(--accent); }
+  :is([data-skin=cyber], [data-skin=dusk]) :is(.shelf-head h2, .settings h2, .panel h2, .sect h2)::before { content: ""; flex: none; width: 6px; height: 6px; background: var(--accent); }
+  [data-skin=dusk] :is(.shelf-head h2, .settings h2, .panel h2, .sect h2)::before { width: 22px; background: var(--hazard); }
+  :is([data-skin=cyber], [data-skin=dusk]) :is(.shelf-head h2, .settings h2, .panel h2, .sect h2)::after { content: ""; flex: 1; height: 1px; background: var(--line); }
   :is([data-skin=cyber], [data-skin=dusk]) .shelf-head .grow { display: none; }
 
   /* Progress bars cut into cells, 12 on Night City and 24 on Evangelion, in
@@ -606,26 +622,11 @@
      5px square (hazard stripes when active on Evangelion), the active row boxed
      in a 60% accent outline, the Search shortcut as a key cap, and a right edge
      of one accent line (Night City) or a 4px hazard strip (Evangelion). */
-  .hudbrand { display: none; }
-  :is([data-skin=cyber], [data-skin=dusk]) .hudbrand { display: block; padding: 6px 20px 2px; }
-  .hudbrand i { display: block; }
-  .hudbrand span { display: block; margin-top: 8px; font: 800 22px/1.2 var(--head); letter-spacing: 1.5px; text-transform: uppercase; color: var(--accent); }
-  [data-skin=cyber] .hudbrand i { width: 28px; height: 3px; background: var(--accent); }
-  [data-skin=dusk] .hudbrand i { height: 6px; background: var(--hazard); }
   :is([data-skin=cyber], [data-skin=dusk]) aside.side { background: color-mix(in srgb, var(--card) 90%, transparent); }
   [data-skin=cyber] aside.side { box-shadow: inset -1px 0 0 color-mix(in srgb, var(--accent) 60%, transparent); }
   [data-skin=dusk] aside.side { box-shadow: none; }
   [data-skin=dusk] aside.side::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: 4px; background: var(--hazard); }
-  :is([data-skin=cyber], [data-skin=dusk]) nav.nav .grp { display: flex; align-items: center; gap: 8px; font: 700 11px/1.4 var(--head); letter-spacing: 1.2px; text-transform: uppercase; }
-  :is([data-skin=cyber], [data-skin=dusk]) nav.nav .grp::before { content: ""; width: 5px; height: 5px; background: var(--accent); }
-  :is([data-skin=cyber], [data-skin=dusk]) nav.nav .grp::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-  :is([data-skin=cyber], [data-skin=dusk]) nav.nav a { font: 700 14px/1.3 var(--head); letter-spacing: .6px; text-transform: uppercase; }
-  :is([data-skin=cyber], [data-skin=dusk]) nav.nav a::before { content: ""; flex: none; width: 5px; height: 5px; margin: 0 10.5px 0 2.5px; background: var(--line); }
   :is([data-skin=cyber], [data-skin=dusk]) nav.nav a[aria-current=page] { color: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent); }
-  [data-skin=cyber] nav.nav a[aria-current=page] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent), 0 0 8px color-mix(in srgb, var(--accent) 25%, transparent); }
-  :is([data-skin=cyber], [data-skin=dusk]) nav.nav a[aria-current=page]::before { background: var(--accent); }
-  [data-skin=dusk] nav.nav a[aria-current=page]::before { width: 10px; height: 10px; margin: 0 8px 0 0; background: var(--hazard); }
-  :is([data-skin=cyber], [data-skin=dusk]) .sfind kbd { color: var(--accent); padding: 2px 5px; border-radius: 4px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 70%, transparent); opacity: 1; }
 
   /* Evangelion's warning banner: hazard stripes along its top and bottom edge. */
   [data-skin=dusk] .banner { position: relative; padding-block: 1rem; }
@@ -647,23 +648,26 @@
   body::after { background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--bg) 90%, transparent)); }
 
   @media (max-width: 1100px) {
-    .two { grid-template-columns: minmax(0, 1fr); }
+    .lrow { grid-template-columns: 36px minmax(0, 1fr) 90px; }
+    .lrow .meta:last-child { display: none; }
   }
   @media (max-width: 860px) {
     .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
     aside.side { position: sticky; top: 0; z-index: 30; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; padding: .4rem .5rem; box-shadow: inset 0 -1px 0 var(--line); }
-    nav.nav { flex-direction: row; flex-wrap: wrap; padding: 0; }
-    [data-skin] nav.nav .grp, [data-skin] .hudbrand { display: none; }
-    nav.nav a { min-height: 32px; margin: 0; }
-    .side .grow, .mark svg, .who, .sfind, .side-foot { display: none; }
-    .mark { padding: 0; }
+    nav.nav { flex-direction: row; flex-wrap: wrap; }
+    nav.nav a.first { margin: 0; }
+    .side .grow { flex: 1; }
+    [data-skin=dusk] aside.side::after { display: none; }
+    .hero { grid-template-columns: minmax(0, 1fr); gap: .8rem; }
+    .backdrop { margin-bottom: -250px; }
+    .ep { grid-template-columns: 22px 96px minmax(0, 1fr); }
+    .ep .acts { grid-column: 3; grid-row: 3; }
     .page { padding: 1.2rem 1rem 0; }
-    .hero .copy { padding: 1.5rem 1rem 1rem; }
-    .hero h1 { font-size: 28px; }
+    .hero h1 { font-size: 22px; }
     .banner { padding: .6rem 1rem; }
-    .tp { grid-template-columns: 120px minmax(0, 1fr); gap: 1rem; }
-    .tp .cover { width: 120px; }
-    .tp h1 { font-size: 22px; margin-top: 1rem; }
+    .tp { grid-template-columns: 104px minmax(0, 1fr); gap: 1rem; }
+    .tp .cover { width: 104px; }
+    .tp h1 { font-size: 20px; }
     .np { left: 0; padding: .5rem 1rem; }
     .days { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .slot { grid-template-columns: 52px 40px minmax(0, 1fr); }
@@ -675,27 +679,18 @@
 <div id="update-banner" class="banner" hidden></div>
 <div class="shell">
   <aside class="side">
-    <div class="hudbrand"><i></i><span>anicat</span></div>
     <nav class="nav" aria-label="Sections">
-      <div class="grp">Browse</div>
-      <a href="#/" data-tab="home"><span>Anime</span></a>
-      <a href="#/schedule" data-tab="schedule" data-anime-only><span>Schedule</span></a>
-      <a href="#/library" data-tab="library"><span>Library</span></a>
-      <a href="#/search" data-tab="search"><span>Search</span></a>
-      <a href="#/stats" data-tab="stats"><span>Stats</span></a>
-      <div class="grp">System</div>
-      <a href="#/settings" data-tab="settings"><span>Settings</span></a>
+      <a class="first" href="#/search" data-tab="search" title="Search (/)" aria-label="Search"><span data-icon="search"></span></a>
+      <a href="#/" data-tab="home" title="Home (g h)" aria-label="Home"><span data-icon="home"></span></a>
+      <a href="#/library" data-tab="library" title="Library (g l)" aria-label="Library"><span data-icon="library"></span></a>
+      <a href="#/schedule" data-tab="schedule" data-anime-only title="Schedule (g s)" aria-label="Schedule"><span data-icon="calendar"></span></a>
     </nav>
     <div class="grow"></div>
-    <div class="mark">
-      <span data-icon="paw"></span>
-      <div class="slash" id="mode" role="group" aria-label="Catalog">
-        <button type="button" data-mode="anime">Anime</button><span class="sep">/</span><button type="button" data-mode="cinema">Films and TV</button>
-      </div>
-    </div>
-    <a class="who" id="who" href="#/settings"></a>
-    <a class="sfind" href="#/search">Search anything<kbd>/</kbd></a>
-    <div class="side-foot" id="side-foot"></div>
+    <nav class="nav" aria-label="Account and settings">
+      <a href="#/stats" data-tab="stats" title="Stats (g t)" aria-label="Stats"><span data-icon="chart"></span></a>
+      <a id="who" href="#/signin" data-tab="signin"></a>
+      <a href="#/settings" data-tab="settings" title="Settings" aria-label="Settings"><span data-icon="gear"></span></a>
+    </nav>
   </aside>
   <main id="view" tabindex="-1"></main>
 </div>
@@ -756,6 +751,7 @@ const ICONS = {
   chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
   left: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>',
   right: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>',
+  user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="8.5" r="3.5"/><path d="M5.5 19.5c.8-3.4 3.4-5 6.5-5s5.700 1.600 6.5 5"/></svg>',
   stop: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/></svg>',
 };
 
@@ -1606,6 +1602,17 @@ function wideCard(c) {
 
 // ---- views: home ------------------------------------------------------------
 
+// The Mac keeps the catalog switch beside the page title, not in the rail.
+function pageHead(title) {
+  return el("div", { class: "phead" }, el("h1", {}, title),
+    slash([["anime", "Anime"], ["cinema", "Films and TV"]], state.mode, (m) => { if (m !== state.mode) setMode(m); }, "Catalog"));
+}
+
+function toggle(on, onChange, label) {
+  return el("button", { type: "button", class: "switch", role: "switch", "aria-checked": String(on), "aria-label": label,
+    onclick: (e) => { const next = e.currentTarget.getAttribute("aria-checked") !== "true"; e.currentTarget.setAttribute("aria-checked", String(next)); onChange(next); } }, el("i"));
+}
+
 function hero(host) {
   const art = el("div", { class: "art" });
   const copy = el("div", { class: "copy" });
@@ -1634,12 +1641,14 @@ function hero(host) {
 }
 
 async function viewHome(host, token) {
-  const h = hero(host);
   const p = page(host);
-  p.style.paddingTop = "0";
+  p.append(pageHead(state.mode === "anime" ? "Up next" : "Home"));
+  const h = hero(p);
   let heroDone = false;
   const fillHero = (opts) => { if (!heroDone && token === state.renderToken) { heroDone = true; h.fill(opts); } };
 
+  const signInHost = el("div");
+  p.append(signInHost);
   const upNext = shelf(p, state.mode === "cinema" || state.signedIn ? "Up next" : "Continue watching", async () => {
     const cards = await upNextCards();
     if (cards.length) {
@@ -1657,7 +1666,7 @@ async function viewHome(host, token) {
 
   if (state.mode === "anime") {
     if (!state.signedIn) {
-      p.prepend(el("div", { class: "panel", style: "margin-top:1rem;display:flex;gap:1rem;align-items:center;flex-wrap:wrap" },
+      signInHost.append(el("div", { class: "panel", style: "margin-top:1rem;display:flex;gap:1rem;align-items:center;flex-wrap:wrap" },
         el("span", { style: "flex:1;min-width:240px" }, "Sign in to AniList for your list, Up Next across devices, and recommendations."),
         el("a", { class: "btn primary", href: "#/signin" }, "Sign in")));
     }
@@ -1843,7 +1852,7 @@ function userList(status, fresh) {
 
 async function viewLibrary(host, token, statusArg) {
   const p = page(host);
-  p.append(el("h1", {}, "Library"));
+  p.append(pageHead("Library"));
   if (state.mode === "anime" && !state.signedIn) { p.append(signInPrompt()); return; }
   const statuses = state.mode === "anime" ? ANIME_STATUSES : CINEMA_STATUSES;
   const status = statuses.includes(statusArg) ? statusArg : (store.get(`anicat_lib_${state.mode}`) || "CURRENT");
@@ -1851,6 +1860,8 @@ async function viewLibrary(host, token, statusArg) {
   let sort = store.get("anicat_lib_sort") || "updated";
   let filter = "";
 
+  let layout = store.get("anicat_lib_layout") || "grid";
+  const count = el("p", { class: "meta libcount" });
   const tabs = el("div", { class: "statuses", role: "group", "aria-label": "Status" });
   const filterInput = el("input", { class: "field", type: "search", placeholder: "Filter", "aria-label": "Filter titles" });
   const body = el("div", {}, el("div", { class: "grid" }, Array.from({ length: 12 }, () => el("div", { class: "skel", style: "aspect-ratio:2/3" }))));
@@ -1859,7 +1870,8 @@ async function viewLibrary(host, token, statusArg) {
       ? [["updated", "Last updated"], ["title", "Title"], ["score", "Your score"], ["progress", "Progress"], ["airing", "Next airing"]]
       : [["updated", "Last added"], ["title", "Title"]],
     onChange: (v) => { sort = v; store.set("anicat_lib_sort", v); draw(); } });
-  p.append(el("div", { class: "libbar" }, tabs, el("span", { class: "grow" }), filterInput, sortMenu), body);
+  const layoutSwitch = slash([["grid", "Grid"], ["list", "List"]], layout, (v) => { layout = v; store.set("anicat_lib_layout", v); draw(); }, "Layout");
+  p.append(count, el("div", { class: "libbar" }, tabs, el("span", { class: "grow" }), filterInput, sortMenu, layoutSwitch), body);
 
   const counts = {};
   const drawTabs = () => tabs.replaceChildren(...statuses.map((s) => el("button", {
@@ -1907,28 +1919,41 @@ async function viewLibrary(host, token, statusArg) {
       airing: (a, b) => (a.next_airing_at || Infinity) - (b.next_airing_at || Infinity),
     }[sort] || (() => 0);
     rows = rows.slice().sort(by);
+    count.textContent = `${items.length} ${state.mode === "anime" ? "anime" : "title" + (items.length === 1 ? "" : "s")}`;
     if (!rows.length) {
       body.replaceChildren(el("p", { class: "empty", text: items.length ? "No title matches the filter." :
         state.mode === "anime" ? `Nothing in ${STATUS_LABELS[status]}.` : "Nothing here yet. Add titles from their page." }));
       return;
     }
     const now = Date.now() / 1000;
-    body.replaceChildren(grid(rows, (m) => {
-      const bits = [];
-      if (m.catalog === "anilist") {
-        if (m.episodes) bits.push(`${m.progress || 0} / ${m.episodes}`);
-        else if (m.progress) bits.push(`${m.progress} seen`);
-        if (m.next_airing_at && m.next_airing_at > now) bits.push(`Ep ${m.next_episode} in ${until(m.next_airing_at - now)}`);
-        else if (m.released_episodes && (m.progress || 0) < m.released_episodes) bits.push(`${m.released_episodes - (m.progress || 0)} new`);
-      } else {
-        bits.push(m.catalog === "tmdb_tv" ? "Series" : "Film");
-      }
-      return { sub: bits.join(" · "), score: m.user_score ? String(m.user_score) : null,
-        menu: (node) => ({
-          status: (st) => { if (st !== status) { items = items.filter((x) => x !== m); node.remove(); } },
-          removed: () => { items = items.filter((x) => x !== m); node.remove(); },
-        }) };
-    }));
+    // What a row says under its title: "Ep 5 out" when something aired past
+    // your progress, otherwise the count.
+    const info = (m) => {
+      if (m.catalog !== "anilist") return [m.catalog === "tmdb_tv" ? "Series" : "Film"];
+      const done = m.progress || 0;
+      const aired = m.released_episodes || (m.next_airing_at > now ? m.next_episode - 1 : 0);
+      if (aired > done) return [el("span", { class: "new" }, `Ep ${done + 1} out`)];
+      const bits = [m.episodes ? `${done} / ${m.episodes}` : done ? `Ep ${done}` : ""];
+      if (m.next_airing_at > now) bits.push(`Ep ${m.next_episode} in ${until(m.next_airing_at - now)}`);
+      return [bits.filter(Boolean).join(" · ")];
+    };
+    const score = (m) => m.user_score ? String(m.user_score) : scoreOf(m);
+    const menuFor = (m) => (node) => ({
+      status: (st) => { if (st !== status) { items = items.filter((x) => x !== m); node.remove(); } },
+      removed: () => { items = items.filter((x) => x !== m); node.remove(); },
+    });
+    if (layout !== "list") {
+      body.replaceChildren(grid(rows, (m) => ({ sub: el("span", {}, info(m)), score: score(m), menu: menuFor(m) })));
+      return;
+    }
+    body.replaceChildren(el("div", {}, rows.map((m) => {
+      const node = el("a", { class: "lrow", href: titleHref(m.catalog, m.catalog_id) },
+        img(m.cover_image), el("span", { class: "t t-name" }, m.title),
+        el("span", { class: "meta" }, info(m)), el("span", { class: "meta" }, score(m) || ""));
+      const hooks = menuFor(m)(node);
+      attachMenu(node, () => titleMenuItems(m.catalog, m.catalog_id, m, hooks));
+      return node;
+    })));
   }
   filterInput.addEventListener("input", () => { filter = filterInput.value; draw(); });
   draw();
@@ -1942,10 +1967,25 @@ function signInPrompt() {
 
 // ---- views: search ----------------------------------------------------------
 
+// This season and the three before it, newest first. December is already next
+// year's winter, the same rule as the Mac's currentAniListSeason.
+function recentSeasons() {
+  const names = ["WINTER", "SPRING", "SUMMER", "FALL"];
+  const words = ["Winter", "Spring", "Summer", "Autumn"];
+  const d = new Date();
+  let index = Math.floor(((d.getMonth() + 1) % 12) / 3);
+  let year = d.getFullYear() + (d.getMonth() === 11 ? 1 : 0);
+  return Array.from({ length: 4 }, () => {
+    const out = { season: names[index], year, key: `${names[index]}-${year}`, label: `${words[index]} ${year}` };
+    if (--index < 0) { index = 3; year--; }
+    return out;
+  });
+}
+
 async function viewSearch(host, token, query) {
   const p = page(host);
   const anime = state.mode === "anime";
-  p.append(el("h1", {}, anime ? "Search anime" : "Search films and TV"));
+  p.append(pageHead("Discover"));
   const input = el("input", { type: "search", value: query || "", placeholder: anime ? "Titles, studios, genres" : "Films and series", "aria-label": "Search", autocomplete: "off", spellcheck: "false" });
   p.append(el("div", { class: "searchbar" }, icon("search"), input, el("kbd", {}, "/")));
   const filtersHost = el("div", { class: "filters" });
@@ -1965,17 +2005,10 @@ async function viewSearch(host, token, query) {
   async function run() {
     const mine = ++seq;
     const q = input.value.trim();
-    const anyFilter = Object.values(f).some(Boolean);
+    const anyFilter = Object.keys(f).some((k) => f[k] && k !== "kind");
     // The address follows the query, without a history entry per keystroke.
     history.replaceState(null, "", q ? `#/search/${encodeURIComponent(q)}` : "#/search");
-    if (!q && !anyFilter && anime) {
-      results.replaceChildren();
-      shelf(results, "Popular this season", async () =>
-        (await api("GET", "/api/discover?status=RELEASING&limit=24")).map((r) => posterCard(r, { score: scoreOf(r) })));
-      shelf(results, "All-time popular", async () =>
-        (await api("POST", "/api/search", { query: "", kind: "anime" })).map((r) => posterCard(r, { score: scoreOf(r) })));
-      return;
-    }
+    if (!q && !anyFilter) { browse(); return; }
     results.replaceChildren(el("div", { class: "grid" }, Array.from({ length: 12 }, () => el("div", { class: "skel", style: "aspect-ratio:2/3" }))));
     try {
       let rows;
@@ -1996,10 +2029,52 @@ async function viewSearch(host, token, query) {
       }
       if (mine !== seq || token !== state.renderToken) return;
       results.replaceChildren(rows.length
-        ? grid(rows, (r) => ({ score: scoreOf(r) }))
+        ? el("section", { class: "shelf" },
+          el("div", { class: "shelf-head" }, el("h2", {}, "Results"), el("span", { class: "sub" }, `${rows.length}`)),
+          grid(rows, (r) => ({ score: scoreOf(r) })))
         : el("p", { class: "empty", text: q ? `Nothing found for "${q}".` : "Nothing matches these filters." }));
     } catch (e) {
       if (mine === seq) results.replaceChildren(el("p", { class: "error", text: errorText(e) }));
+    }
+  }
+
+  const card = (r) => posterCard(r, { score: scoreOf(r) });
+  function genreTiles(list) {
+    if (!list.length) return;
+    results.querySelector(".genre-slot").replaceChildren(
+      el("div", { class: "shelf-head" }, el("h2", {}, "Genres")),
+      el("div", { class: "genres" }, list.map(([value, label]) =>
+        el("button", { type: "button", onclick: () => set("genre")(value) }, label))));
+  }
+  function trending(loader) {
+    const body = el("div", { class: "grid" }, Array.from({ length: 12 }, () => el("div", { class: "skel", style: "aspect-ratio:2/3" })));
+    const section = el("section", { class: "shelf" }, el("div", { class: "shelf-head" }, el("h2", {}, anime ? "Trending" : "Popular")), body);
+    results.append(section);
+    loader().then((rows) => body.replaceChildren(...rows.map(card)),
+      (e) => body.replaceWith(el("p", { class: "error", text: errorText(e) })));
+  }
+  // Seasons, genres, then trending, as the Mac's Discover page has them.
+  function browse() {
+    const slot = el("section", { class: "shelf genre-slot" });
+    results.replaceChildren();
+    if (anime) {
+      const seasons = recentSeasons();
+      const [now] = seasons;
+      shelf(results, "Seasons", async () =>
+        (await api("GET", `/api/discover?season=${now.season}&season_year=${now.year}&limit=24`)).map(card));
+      results.lastElementChild.querySelector(".shelf-head").after(
+        slash(seasons.map((x) => [x.key, x.label]), now.key, (key) => {
+          const x = seasons.find((y) => y.key === key);
+          f.year = String(x.year);
+          set("season")(x.season);
+        }, "Season"));
+      results.append(slot);
+      genreTiles(["Action", "Romance", "Slice of Life", "Fantasy", "Mystery", "Comedy", "Sci-Fi", "Sports", "Drama", "Psychological", "Horror", "Music"].map((g) => [g, g]));
+      trending(() => api("GET", "/api/trending?limit=24"));
+    } else {
+      results.append(slot);
+      api("GET", `/api/cinema/genres?series=${f.kind === "tv"}`).then((g) => { if (slot.isConnected) genreTiles(g.map((x) => [String(x.id), x.name])); }, () => {});
+      trending(() => api("GET", `/api/cinema/discover?series=${f.kind === "tv"}`));
     }
   }
 
@@ -2025,8 +2100,7 @@ async function viewSearch(host, token, query) {
         menu({ label: "Sort", value: f.sort || "", options: [["", "Popularity"], ["SCORE_DESC", "Score"], ["TRENDING_DESC", "Trending"], ["START_DATE_DESC", "Newest"], ["TITLE_ROMAJI", "Title"]], onChange: set("sort") }),
       );
     } else {
-      menus.push(el("span", { class: "meta" }, "With an empty search, browse:"),
-        slash([["movie", "Films"], ["tv", "Series"]], f.kind || "movie", set("kind"), "Kind"));
+      menus.push(slash([["movie", "Films"], ["tv", "Series"]], f.kind || "movie", set("kind"), "Kind"));
       let genres = [];
       try { genres = await api("GET", `/api/cinema/genres?series=${f.kind === "tv"}`); } catch { /* browse without genres */ }
       menus.push(
@@ -2054,7 +2128,7 @@ async function viewTitle(host, token, catalog, id, tabArg) {
   }
   const catalogId = Number(id);
   const backdrop = el("div", { class: "backdrop" });
-  host.append(backdrop);
+  host.append(el("button", { type: "button", class: "back", onclick: () => history.length > 1 ? history.back() : (location.hash = "#/") }, icon("left"), "Back"), backdrop);
   const p = page(host);
   p.style.paddingTop = "0";
   const loading = el("div", { class: "tp" }, el("div", { class: "cover skel" }), el("div", {}, el("div", { class: "skel", style: "height:34px;width:60%;margin-top:2.2rem" })));
@@ -2091,11 +2165,12 @@ async function viewTitle(host, token, catalog, id, tabArg) {
     d.romaji_title && d.romaji_title !== title ? el("div", { class: "alt" }, d.romaji_title) : null,
     el("div", { class: "meta" }, meta.map((m, i) => el("span", { class: i ? "dot" : null }, m))),
     d.genres && d.genres.length ? el("div", { class: "meta", style: "margin-top:.25rem" }, d.genres.join(", ")) : null,
-    syn, more, actions);
+    actions);
   const header = el("div", { class: "tp" }, el("div", { class: "cover" }, img(cover, { loading: "eager" })), info);
   // Re-rendered after a change so the page's own buttons and ticks agree.
   attachMenu(header, () => titleMenuItems(catalog, catalogId, d, { here: true, noPlay: true, status: () => render(), removed: () => render() }));
   loading.replaceWith(header);
+  p.append(el("div", { class: "synopsis" }, syn, more));
   requestAnimationFrame(() => { if (syn.scrollHeight <= syn.clientHeight + 2) more.remove(); });
 
   // Primary action: resume, next, or the first aired episode.
@@ -2257,8 +2332,8 @@ function drawEpisodes(host, { d, catalog, catalogId, episodes, token, extrasP })
           ep.is_watched ? el("span", { class: "okc" }, "Watched") : null,
           !ep.is_aired ? el("span", {}, ep.air_date ? `Airs ${ep.air_date}` : "Not aired") : null,
           ep.is_aired && ep.runtime_minutes ? el("span", {}, `${ep.runtime_minutes} min`) : null,
-          pos,
-          el("span", { class: "grow" }),
+          pos),
+        el("div", { class: "acts" },
           ep.is_aired ? el("button", { type: "button", class: "lk", text: "Releases", onclick: () => openReleases({ catalog, catalogId, episode: ep.number, title, cover }) }) : null,
           ep.is_aired && !ep.is_watched ? el("button", { type: "button", class: "lk", text: "Mark watched", onclick: () => markWatched(catalog, catalogId, ep.number) }) : null),
       );
@@ -2399,10 +2474,12 @@ async function markWatched(catalog, catalogId, episode) {
 
 async function viewStats(host, token) {
   const p = page(host);
-  p.append(el("h1", {}, state.mode === "anime" ? "Anime stats" : "Films and TV stats"),
-    el("p", { class: "meta", style: "margin:-.6rem 0 1.4rem" }, "From this computer's watch history."));
-  let s;
-  try { s = await api("GET", `/api/stats?days=182&mode=${state.mode}`); } catch (e) {
+  p.append(pageHead("Stats"),
+    el("p", { class: "meta", style: "margin:-.6rem 0 1.1rem" }, "The last 365 days, from this computer's own watch log."));
+  let s, recent;
+  try {
+    [s, recent] = await Promise.all([365, 30].map((days) => api("GET", `/api/stats?days=${days}&mode=${state.mode}`)));
+  } catch (e) {
     p.append(el("p", { class: "error", text: errorText(e) }));
     return;
   }
@@ -2411,36 +2488,67 @@ async function viewStats(host, token) {
     p.append(el("p", { class: "empty", text: "Nothing watched yet. Stats fill in as you play." }));
     return;
   }
-  const since = s.first_watch_at ? new Date(s.first_watch_at).toLocaleDateString([], { year: "numeric", month: "long" }) : null;
-  p.append(el("div", { class: "tiles" },
-    tile(hours(s.total_watch_seconds), "Time watched"),
-    tile(s.episodes_watched, "Episodes finished"),
-    tile(s.titles_started, "Titles started"),
-    tile(`${s.current_streak_days} d`, "Current streak"),
-    tile(`${s.longest_streak_days} d`, "Longest streak"),
-  ));
-  p.append(el("div", { class: "panel" }, el("h2", {}, "The last six months"), heatmap(s.per_day),
-    since ? el("div", { class: "meta", style: "margin-top:.6rem" }, `Watching since ${since}`) : null));
-  const top = el("div", { class: "panel" }, el("h2", {}, "Most watched"));
-  p.append(el("div", { class: "two" }, top,
-    el("div", { class: "panel" }, el("h2", {}, "When you watch"), hourChart(s.by_hour),
-      el("div", { class: "meta", style: "margin-top:.6rem" }, `Busiest around ${String(s.busiest_hour).padStart(2, "0")}:00`))));
-  const rows = s.top_titles.slice(0, 8);
-  const maxSec = Math.max(1, ...rows.map((r) => r.seconds));
-  const details = await mapLimited(rows, 4, (r) => fetchDetail(r.catalog, r.catalog_id));
+  const months = monthHours(s.per_day);
+  const best = months.reduce((a, b) => (b.seconds > a.seconds ? b : a));
+  const titles = `${s.titles_started} title${s.titles_started === 1 ? "" : "s"}`;
+  p.append(el("p", { class: "headline" }, "You watched ", el("b", {}, hours(s.total_watch_seconds)), " across ", el("b", {}, titles),
+    ` in the last year${best.seconds ? `, most of it in ${best.date.toLocaleDateString([], { month: "long" })}` : ""}.`),
+    monthChart(months));
+
+  const hour = `${String(s.busiest_hour).padStart(2, "0")}:00`;
+  const since = s.first_watch_at ? new Date(s.first_watch_at).toLocaleDateString([], { year: "numeric", month: "long", day: "numeric" }) : null;
+  const section = (title, ...kids) => el("section", { class: "sect" }, el("h2", {}, title), ...kids);
+  p.append(section("Habits",
+    el("p", { class: "meta" }, `You start episodes most often around ${hour}`),
+    hourChart(s.by_hour),
+    since ? el("p", { class: "meta" }, `Watching here since ${since}.`) : document.createTextNode("")));
+
+  const top = section("Most watched, last 30 days");
+  const review = el("p", {});
+  p.append(top, section("Year in review", review));
+  const rows = recent.top_titles.slice(0, 10);
+  const lead = s.top_titles[0];
+  const [details, leadDetail] = await Promise.all([
+    mapLimited(rows, 4, (r) => fetchDetail(r.catalog, r.catalog_id)),
+    lead ? mapLimited([lead], 1, (r) => fetchDetail(r.catalog, r.catalog_id)) : [],
+  ]);
   if (token !== state.renderToken) return;
+  if (!rows.length) top.append(el("p", { class: "meta" }, "Nothing watched in the last 30 days."));
   top.append(...rows.map((r, i) => {
     const d = details[i] && !details[i].error ? details[i] : null;
     return el("a", { class: "toprow", href: titleHref(r.catalog, r.catalog_id) },
       el("span", { class: "meta" }, i + 1),
       img(d && d.cover_image),
-      el("div", { style: "min-width:0" }, el("div", { class: "t t-name" }, d ? d.title : `Title ${r.catalog_id}`),
-        el("div", { class: "bar", style: `width:${Math.max(4, (r.seconds / maxSec) * 100).toFixed(1)}%` })),
+      el("div", { class: "t t-name" }, d ? d.title : `Title ${r.catalog_id}`),
       el("span", { class: "meta" }, `${r.episodes} ep · ${hours(r.seconds)}`));
   }));
+  const topName = leadDetail[0] && !leadDetail[0].error ? leadDetail[0].title : null;
+  const n = (v, word) => `${v} ${word}${v === 1 ? "" : "s"}`;
+  review.textContent = `Over the last year you finished ${n(s.episodes_watched, "episode")} across ${titles}, ${hours(s.total_watch_seconds)} in all. ` +
+    `Your longest run was ${n(s.longest_streak_days, "day")} in a row, and ${hour} is the hour you start most often` +
+    (topName ? `; ${topName} took more of it than anything else.` : ".");
 }
 
-function tile(v, k) { return el("div", { class: "tile" }, el("div", { class: "v" }, v), el("div", { class: "k" }, k)); }
+// Keyed on year and month: the window is a rolling 365 days, so its two ends
+// are the same month name a year apart.
+function monthHours(days) {
+  const out = [];
+  for (const d of days) {
+    const key = d.date.slice(0, 7);
+    if (!out.length || out[out.length - 1].key !== key) out.push({ key, date: new Date(`${key}-01T00:00:00`), seconds: 0 });
+    out[out.length - 1].seconds += d.seconds;
+  }
+  return out;
+}
+
+function monthChart(months) {
+  const max = Math.max(1, ...months.map((m) => m.seconds));
+  return el("div", { class: "months", role: "img", "aria-label": "Watch time per month" }, months.map((m) =>
+    el("div", { title: `${m.date.toLocaleDateString([], { month: "long", year: "numeric" })}: ${m.seconds ? hours(m.seconds) : "nothing"}` },
+      el("span", { class: "v" }, m.seconds ? hours(m.seconds) : ""),
+      el("i", { style: `height:${m.seconds ? Math.max(3, (m.seconds / max) * 130) : 0}px` }),
+      el("span", {}, m.date.toLocaleDateString([], { month: "short" })))));
+}
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 function svg(tag, attrs, ...kids) {
@@ -2450,49 +2558,14 @@ function svg(tag, attrs, ...kids) {
   return n;
 }
 
-function heatmap(days) {
-  const cell = 13, gap = 3;
-  const first = days.length ? new Date(days[0].date + "T00:00:00") : new Date();
-  const lead = (first.getDay() + 6) % 7; // weeks start on Monday
-  const weeks = Math.ceil((days.length + lead) / 7);
-  const max = Math.max(1, ...days.map((d) => d.seconds));
-  const root = svg("svg", { viewBox: `0 0 ${weeks * (cell + gap) + 30} ${7 * (cell + gap) + 18}`, width: weeks * (cell + gap) + 30, role: "img", "aria-label": "Watch time per day" });
-  ["Mon", "", "Wed", "", "Fri", "", ""].forEach((t, i) => {
-    if (t) root.append(svg("text", { x: 0, y: 18 + i * (cell + gap) + 10, "font-size": 9, fill: "var(--faint)" }, document.createTextNode(t)));
-  });
-  let lastMonth = -1;
-  days.forEach((d, i) => {
-    const k = i + lead;
-    const x = 30 + Math.floor(k / 7) * (cell + gap);
-    const y = 18 + (k % 7) * (cell + gap);
-    const date = new Date(d.date + "T00:00:00");
-    if (k % 7 === 0 || i === 0) {
-      if (date.getMonth() !== lastMonth && date.getDate() <= 7) {
-        lastMonth = date.getMonth();
-        root.append(svg("text", { x, y: 10, "font-size": 9, fill: "var(--muted)" }, document.createTextNode(date.toLocaleDateString([], { month: "short" }))));
-      }
-    }
-    const t = d.seconds / max;
-    const r = svg("rect", { x, y, width: cell, height: cell, rx: 3,
-      fill: d.seconds ? `color-mix(in srgb, var(--accent) ${Math.round(22 + t * 78)}%, var(--card-2))` : "var(--card-2)" });
-    r.append(svg("title", {}, document.createTextNode(`${date.toLocaleDateString()}: ${d.seconds ? hours(d.seconds) : "nothing"}${d.episodes ? `, ${d.episodes} episodes` : ""}`)));
-    root.append(r);
-  });
-  return el("div", { style: "overflow-x:auto" }, root);
-}
-
+// HTML bars, not an SVG: a viewBox stretched to the page width blew the bars
+// and their labels up to several times the size of the text around them.
 function hourChart(byHour) {
-  const w = 14, gap = 4, h = 90;
   const max = Math.max(1, ...byHour);
-  const root = svg("svg", { viewBox: `0 0 ${24 * (w + gap)} ${h + 16}`, width: "100%", role: "img", "aria-label": "Episodes started per hour" });
-  byHour.forEach((n, i) => {
-    const bh = Math.max(2, (n / max) * h);
-    const r = svg("rect", { x: i * (w + gap), y: h - bh, width: w, height: bh, rx: 3, fill: n === max ? "var(--accent)" : "color-mix(in srgb, var(--accent) 45%, var(--card-2))" });
-    r.append(svg("title", {}, document.createTextNode(`${String(i).padStart(2, "0")}:00, ${n} started`)));
-    root.append(r);
-    if (i % 6 === 0) root.append(svg("text", { x: i * (w + gap), y: h + 13, "font-size": 9, fill: "var(--faint)" }, document.createTextNode(`${String(i).padStart(2, "0")}:00`)));
-  });
-  return root;
+  return el("div", {},
+    el("div", { class: "hours", role: "img", "aria-label": "Episodes started per hour" }, byHour.map((n, i) =>
+      el("i", { class: n === max ? "peak" : n ? "" : "none", style: `height:${n ? Math.max(3, (n / max) * 48) : 2}px`, title: `${String(i).padStart(2, "0")}:00, ${n} started` }))),
+    el("div", { class: "hour-labels meta" }, ["00", "06", "12", "18"].map((t) => el("span", {}, t))));
 }
 
 // ---- views: sign-in, settings -----------------------------------------------
@@ -2605,7 +2678,7 @@ async function viewSettings(host) {
     const follow = store.get("anicat_follow_system") !== "0";
     appearanceHost.replaceChildren(...[
       darkOnly ? null : setRow("Follow system appearance", "Light or dark with Windows.",
-        slash([[true, "On"], [false, "Off"]], follow, (v) => { store.set("anicat_follow_system", v ? "1" : "0"); applyTheme(); drawSkins(); drawAppearance(); })),
+        toggle(follow, (v) => { store.set("anicat_follow_system", v ? "1" : "0"); applyTheme(); drawSkins(); drawAppearance(); }, "Follow system appearance")),
       darkOnly || follow ? null : setRow("Appearance", "Each skin has a light and a dark side.",
         slash([["light", "Light"], ["dark", "Dark"]], store.get("anicat_theme") || "dark", (v) => { store.set("anicat_theme", v); applyTheme(); drawSkins(); })),
     ].filter(Boolean));
@@ -2627,7 +2700,7 @@ async function viewSettings(host) {
   wrap.append(prefHost);
   const drawPrefs = (prefs) => {
     prefHost.replaceChildren(...prefRows.map(([key, label, hint]) => setRow(label, hint,
-      slash([[true, "On"], [false, "Off"]], !!prefs[key], async (v) => {
+      toggle(!!prefs[key], async (v) => {
         try { drawPrefs(await api("POST", "/api/prefs", { [key]: v })); } catch (e) { toast(errorText(e), true); drawPrefs(prefs); }
       }, label))));
   };
@@ -2696,12 +2769,7 @@ systemLight.addEventListener("change", applyTheme);
 function setMode(mode, keepRoute) {
   state.mode = mode;
   store.set("anicat_mode", mode);
-  for (const b of document.querySelectorAll("[data-mode]")) {
-    b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
-  }
   for (const a of document.querySelectorAll("[data-anime-only]")) a.hidden = mode !== "anime";
-  // The Mac rail calls the anime home "Anime" and the cinema one "Home".
-  document.querySelector("[data-tab=home] span").textContent = mode === "anime" ? "Anime" : "Home";
   if (!keepRoute) {
     const tab = currentRoute().tab;
     // A title page belongs to one catalog, and the schedule is anime's alone;
@@ -2755,17 +2823,12 @@ async function render() {
 
 function drawWho() {
   const who = document.getElementById("who");
-  if (state.signedIn && state.profile) {
-    who.replaceChildren(img(state.profile.avatar_url, { loading: "eager" }),
-      el("div", { style: "min-width:0" }, el("div", {}, state.profile.name), el("div", { class: "muted" }, "AniList")));
-  } else if (state.signedIn) {
-    who.replaceChildren(el("div", { class: "muted" }, state.viewerError ? "AniList unreachable" : "Signed in"));
-  } else {
-    who.replaceChildren(el("div", {}, el("div", {}, "Not signed in"), el("div", { class: "muted" }, "Sign in to AniList")));
-    who.setAttribute("href", "#/signin");
-    return;
-  }
-  who.setAttribute("href", "#/settings");
+  const name = state.signedIn && state.profile ? state.profile.name : null;
+  const label = name || (state.signedIn ? (state.viewerError ? "AniList unreachable" : "Signed in") : "Sign in to AniList");
+  who.title = label;
+  who.setAttribute("aria-label", label);
+  who.replaceChildren(name && state.profile.avatar_url ? img(state.profile.avatar_url, { loading: "eager" }) : icon("user"));
+  who.setAttribute("href", state.signedIn ? "#/settings" : "#/signin");
 }
 
 // ---- keyboard ---------------------------------------------------------------
@@ -2828,7 +2891,6 @@ async function checkVersion() {
   let v;
   try { v = await api("GET", "/api/version"); } catch { return; }
   if (!v) return;
-  document.getElementById("side-foot").textContent = v.current ? `Version ${v.current}` : "";
   if (!v.update_available || !v.latest) return;
   if (store.get("anicat_update_dismissed") === v.latest) return;
   const banner = document.getElementById("update-banner");
@@ -2856,9 +2918,6 @@ async function checkVersion() {
 
 async function boot() {
   for (const n of document.querySelectorAll("[data-icon]")) n.replaceWith(icon(n.dataset.icon));
-  for (const b of document.querySelectorAll("[data-mode]")) {
-    b.addEventListener("click", () => { if (b.dataset.mode !== state.mode) setMode(b.dataset.mode); });
-  }
   setMode(state.mode, true);
   try {
     const v = await api("GET", "/api/viewer");

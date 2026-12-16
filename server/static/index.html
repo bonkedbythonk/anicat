@@ -2103,12 +2103,13 @@ async function viewTitle(host, token, catalog, id, tabArg) {
   if (catalog === "tmdb_movie") {
     const film = episodes[0];
     const resume = d.resume_episode === 1 && d.resume_seconds > 0 ? d.resume_seconds : 0;
-    actions.append(
+    // Filtered: the DOM's own append writes a null as the word "null".
+    actions.append(...[
       el("button", { type: "button", class: "btn primary", onclick: () => play(playOpts(1)) }, icon("play"), resume ? `Resume at ${clock(resume)}` : "Play"),
       resume ? el("button", { type: "button", class: "btn", text: "From the start", onclick: () => play(playOpts(1, { fromStart: true })) }) : null,
       el("button", { type: "button", class: "btn", text: "Releases", onclick: () => openReleases(playOpts(1)) }),
       film && !film.is_watched ? el("button", { type: "button", class: "btn", text: "Mark watched", onclick: () => markWatched(catalog, catalogId, 1) }) : null,
-    );
+    ].filter(Boolean));
   } else {
     const resumeRow = d.resume_episode ? episodes.find((e) => e.number === d.resume_episode) : null;
     const listNext = d.list_progress ? episodes.find((e) => e.number === d.list_progress + 1) : null;

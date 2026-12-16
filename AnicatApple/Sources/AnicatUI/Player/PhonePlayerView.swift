@@ -794,6 +794,41 @@ struct PhonePlayerView: View {
         }
     }
 
+    private func releaseRow(_ release: MediaDetailView.ReleaseCandidateItem) -> some View {
+        Button {
+            controller.onSelectRelease?(release.name)
+            showReleases = false
+        } label: {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(release.name)
+                        .font(.system(size: 13))
+                        .lineLimit(2)
+                    Text(Self.releaseDetail(release))
+                        .sumiTabularMono(size: 12)
+                        .foregroundStyle(.secondary)
+                    // The engine tries this one first on
+                    // every play and never said so; a
+                    // viewer choosing between rows should
+                    // know which one already worked.
+                    if release.name == controller.rememberedReleaseName {
+                        Text("Played last time")
+                            .sumiTabularMono(size: 12)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 4))
+                    }
+                }
+                Spacer(minLength: 8)
+                if release.name == controller.currentReleaseName {
+                    Image(anicat: "checkmark")
+                        .foregroundStyle(.tint)
+                }
+            }
+        }
+    }
+
     /// Which release is being streamed. The engine races candidates and
     /// picks one; this is how a viewer overrides that — a different group, a
     /// dub, a better-seeded copy.
@@ -814,37 +849,13 @@ struct PhonePlayerView: View {
                 } else if releases.isEmpty {
                     ContentUnavailableView("No other releases", anicat: "square.stack.3d.up.slash")
                 } else {
-                    List(releases) { release in
-                        Button {
-                            controller.onSelectRelease?(release.name)
-                            showReleases = false
-                        } label: {
-                            HStack(spacing: 10) {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(release.name)
-                                        .font(.system(size: 13))
-                                        .lineLimit(2)
-                                    Text(Self.releaseDetail(release))
-                                        .sumiTabularMono(size: 12)
-                                        .foregroundStyle(.secondary)
-                                    // The engine tries this one first on
-                                    // every play and never said so; a
-                                    // viewer choosing between rows should
-                                    // know which one already worked.
-                                    if release.name == controller.rememberedReleaseName {
-                                        Text("Played last time")
-                                            .sumiTabularMono(size: 12)
-                                            .foregroundStyle(.secondary)
-                                            .padding(.horizontal, 5)
-                                            .padding(.vertical, 1)
-                                            .background(.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 4))
-                                    }
-                                }
-                                Spacer(minLength: 8)
-                                if release.name == controller.currentReleaseName {
-                                    Image(anicat: "checkmark")
-                                        .foregroundStyle(.tint)
-                                }
+                    List {
+                        ForEach(releases.filter { !$0.isOther }) { releaseRow($0) }
+                        if releases.contains(where: \.isOther) {
+                            Section {
+                                ForEach(releases.filter(\.isOther)) { releaseRow($0) }
+                            } header: {
+                                OtherResultsHeading(fontSize: 13)
                             }
                         }
                     }

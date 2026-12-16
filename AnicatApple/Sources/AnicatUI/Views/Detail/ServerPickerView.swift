@@ -43,6 +43,13 @@ struct ServerPickerView: View {
                 ScrollView {
                     VStack(spacing: 0) {
                         ForEach(sorted) { candidate in
+                            if candidate.id == sorted.first(where: \.isOther)?.id {
+                                OtherResultsHeading()
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 14)
+                                    .padding(.top, 14)
+                                    .padding(.bottom, 6)
+                            }
                             Button {
                                 onSelect(candidate.name)
                             } label: {
@@ -98,7 +105,12 @@ struct ServerPickerView: View {
                 .frame(maxHeight: .infinity)
             }
         }
+        #if os(iOS)
+        // A popover is a sheet here, narrower than 460.
+        .frame(maxWidth: 460, maxHeight: .infinity, alignment: .top)
+        #else
         .frame(width: 460, height: Self.popoverHeight, alignment: .top)
+        #endif
         .background(SumiTheme.card)
     }
 

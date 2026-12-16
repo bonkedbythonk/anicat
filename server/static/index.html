@@ -1392,11 +1392,17 @@ function openReleases({ catalog, catalogId, episode, title, cover }) {
     }
     let sort = store.get("anicat_release_sort") || "seeders";
     const draw = () => {
+      // Unfiltered hits stay under their own heading in every order.
       const sorted = rows.slice();
       if (sort === "seeders") sorted.sort((a, b) => (b.seeders_known - a.seeders_known) || (b.seeders - a.seeders));
       else if (sort === "small") sorted.sort((a, b) => (a.size_bytes || Infinity) - (b.size_bytes || Infinity));
       else if (sort === "large") sorted.sort((a, b) => (b.size_bytes || 0) - (a.size_bytes || 0));
-      body.replaceChildren(el("div", { class: "rels" }, sorted.map((r) =>
+      sorted.sort((a, b) => a.is_other - b.is_other);
+      const firstOther = sorted.find((r) => r.is_other);
+      body.replaceChildren(el("div", { class: "rels" }, sorted.flatMap((r) => [
+        r === firstOther
+          ? el("p", { class: "empty", text: "Other results. Unfiltered, may not be this episode." })
+          : null,
         el("button", { type: "button", class: "rel",
           onclick: () => { m.close(); play({ catalog, catalogId, episode, title, chosenName: r.name, cover }); } },
           el("span", { class: "nm" }, r.name,
@@ -1407,7 +1413,8 @@ function openReleases({ catalog, catalogId, episode, title, cover }) {
           // A count the indexer never reported is not zero seeders.
           el("span", { class: "sd" + (r.seeders_known && r.seeders >= 20 ? " hi" : "") },
             r.seeders_known ? `${r.seeders} seeders` : "seeders unknown"),
-        ))));
+        ),
+      ].filter(Boolean))));
     };
     sortHost.replaceChildren(el("div", { class: "filters", style: "margin:0" },
       el("span", { class: "meta" }, `${rows.length} releases`),

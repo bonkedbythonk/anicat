@@ -391,6 +391,8 @@ pub struct TorrentChoice {
     pub seeders_known: bool,
     pub size_bytes: Option<u64>,
     pub is_dub: bool,
+    /// Not in the filtered pool: listed for a hand pick only.
+    pub is_other: bool,
 }
 
 pub struct TorrentManager {
@@ -1487,6 +1489,19 @@ impl TorrentManager {
             candidates.append(&mut seadex_candidates);
             candidates.sort_by(|a, b| b.score.cmp(&a.score).then(b.seeders.cmp(&a.seeders)));
         }
+        // A pick from the picker's unfiltered section is in neither list, so
+        // it is fetched again here. Alone, so a failure says so instead of
+        // quietly playing some other release.
+        if let Some(chosen) = chosen_name.as_deref() {
+            if movie.is_none() && series_criteria.is_none() && !candidates.iter().any(|c| c.name == chosen) {
+                match search::unfiltered(client, titles).await.into_iter().find(|c| c.name == chosen) {
+                    Some(pick) => candidates = vec![pick],
+                    // Falling through played the auto-pick and remembered
+                    // it as if it were the release picked.
+                    None => return Err(format!("Could not find '{chosen}' again. Try once more.")),
+                }
+            }
+        }
         // Honor an explicit release pick: float the matching candidate to the
         // front (stable partition keeps the rest as ordered fallbacks).
         if let Some(ref chosen) = chosen_name {
@@ -1765,18 +1780,29 @@ impl TorrentManager {
             candidates.append(&mut seadex_candidates);
             candidates.sort_by(|a, b| b.score.cmp(&a.score).then(b.seeders.cmp(&a.seeders)));
         }
+        // Anime only: films and series search other indexes.
+        let other = if movie.is_none() && series_criteria.is_none() {
+            let mut found = search::unfiltered(client, titles).await;
+            found.retain(|c| !candidates.iter().any(|k| k.name == c.name));
+            found
+        } else {
+            vec![]
+        };
+        let choice = |c: search::Candidate, is_other: bool| {
+            let is_dub = search::is_dub_release(&search::normalize(&c.name));
+            TorrentChoice {
+                name: c.name,
+                seeders: c.seeders,
+                seeders_known: c.seeders_known,
+                size_bytes: c.size_bytes,
+                is_dub,
+                is_other,
+            }
+        };
         candidates
             .into_iter()
-            .map(|c| {
-                let is_dub = search::is_dub_release(&search::normalize(&c.name));
-                TorrentChoice {
-                    name: c.name,
-                    seeders: c.seeders,
-                    seeders_known: c.seeders_known,
-                    size_bytes: c.size_bytes,
-                    is_dub,
-                }
-            })
+            .map(|c| choice(c, false))
+            .chain(other.into_iter().map(|c| choice(c, true)))
             .collect()
     }
 

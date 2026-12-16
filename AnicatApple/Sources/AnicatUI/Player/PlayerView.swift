@@ -2040,8 +2040,13 @@ public struct PlayerView: View {
                 ReleaseSortPicker(sort: $releaseSort)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 2) {
-                        ForEach(releaseSort.apply(releases)) { release in
+                        let sorted = releaseSort.apply(releases)
+                        ForEach(sorted) { release in
                             let isCurrent = release.name == controller.currentReleaseName
+                            if release.id == sorted.first(where: \.isOther)?.id {
+                                OtherResultsHeading(fontSize: 10)
+                                    .padding(.top, 8)
+                            }
                             Button {
                                 showInfoMenu = false
                                 controller.onSelectRelease?(release.name)

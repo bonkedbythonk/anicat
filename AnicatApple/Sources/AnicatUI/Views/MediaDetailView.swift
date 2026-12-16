@@ -48,13 +48,17 @@ public struct MediaDetailView: View {
         public let seedersKnown: Bool
         /// Total torrent size, where the index lists it.
         public let sizeBytes: Int64?
+        /// Dropped by the engine's release filter: listed apart, for a hand
+        /// pick only.
+        public let isOther: Bool
 
-        public init(name: String, seeders: Int, isDub: Bool, seedersKnown: Bool = true, sizeBytes: Int64? = nil) {
+        public init(name: String, seeders: Int, isDub: Bool, seedersKnown: Bool = true, sizeBytes: Int64? = nil, isOther: Bool = false) {
             self.id = name
             self.seeders = seeders
             self.isDub = isDub
             self.seedersKnown = seedersKnown
             self.sizeBytes = sizeBytes
+            self.isOther = isOther
         }
 
         public var name: String { id }

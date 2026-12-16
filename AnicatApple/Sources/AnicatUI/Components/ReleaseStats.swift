@@ -18,7 +18,12 @@ enum ReleaseSort: String, CaseIterable {
     /// Stable within ties, so equal rows keep the engine's order. Unknown
     /// seeders sort below every known count, and an unknown size after every
     /// known one, whichever the order asked for: a guess is never first.
+    /// The unfiltered results stay below the filtered ones in every order.
     func apply(_ items: [MediaDetailView.ReleaseCandidateItem]) -> [MediaDetailView.ReleaseCandidateItem] {
+        ordered(items.filter { !$0.isOther }) + ordered(items.filter(\.isOther))
+    }
+
+    private func ordered(_ items: [MediaDetailView.ReleaseCandidateItem]) -> [MediaDetailView.ReleaseCandidateItem] {
         let indexed = Array(items.enumerated())
         switch self {
         case .best:
@@ -115,6 +120,25 @@ struct ReleaseStatsLine<Trailing: View>: View {
 extension ReleaseStatsLine where Trailing == EmptyView {
     init(item: MediaDetailView.ReleaseCandidateItem, fontSize: CGFloat = 10.5) {
         self.init(item: item, fontSize: fontSize, trailing: { EmptyView() })
+    }
+}
+
+/// Heads the unfiltered results in every release list.
+struct OtherResultsHeading: View {
+    static let title = "Other results"
+    static let note = "Unfiltered. May not be this episode."
+    var fontSize: CGFloat = 10.5
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(Self.title)
+                .sumiTabularMono(size: fontSize, weight: .semibold)
+            Text(Self.note)
+                .font(.system(size: fontSize))
+        }
+        .foregroundColor(SumiTheme.muted)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 }
 

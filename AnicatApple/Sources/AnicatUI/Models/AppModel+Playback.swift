@@ -239,7 +239,8 @@ extension AppModel {
         return choices.map {
             MediaDetailView.ReleaseCandidateItem(
                 name: $0.name, seeders: Int($0.seeders), isDub: $0.isDub,
-                seedersKnown: $0.seedersKnown, sizeBytes: $0.sizeBytes.map { Int64(clamping: $0) }
+                seedersKnown: $0.seedersKnown, sizeBytes: $0.sizeBytes.map { Int64(clamping: $0) },
+                isOther: $0.isOther
             )
         }
     }
@@ -953,7 +954,8 @@ extension AppModel {
             return choices.map {
                 MediaDetailView.ReleaseCandidateItem(
                 name: $0.name, seeders: Int($0.seeders), isDub: $0.isDub,
-                seedersKnown: $0.seedersKnown, sizeBytes: $0.sizeBytes.map { Int64(clamping: $0) }
+                seedersKnown: $0.seedersKnown, sizeBytes: $0.sizeBytes.map { Int64(clamping: $0) },
+                isOther: $0.isOther
             )
             }
         } catch {

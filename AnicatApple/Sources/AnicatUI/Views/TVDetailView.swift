@@ -291,25 +291,36 @@ struct TVDetailView: View {
     // MARK: Releases
 
     @ViewBuilder
+    private func releaseRow(_ release: MediaDetailView.ReleaseCandidateItem, of episode: Int) -> some View {
+        Button {
+            releasesFor = nil
+            play(episode, release: release.name)
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(release.name)
+                    .font(.system(size: 24))
+                    .lineLimit(2)
+                Text([release.isDub ? "DUB" : nil, release.seeders > 0 ? "\(release.seeders) SEEDS" : nil]
+                        .compactMap { $0 }.joined(separator: " \u{00B7} "))
+                    .font(.system(size: 20)).monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
     private var releaseSheet: some View {
         NavigationStack {
             Group {
                 if let releases, releases.isEmpty {
                     ContentUnavailableView("No releases found", anicat: "square.stack.3d.up.slash")
                 } else if let releases, let episode = releasesFor {
-                    List(releases) { release in
-                        Button {
-                            releasesFor = nil
-                            play(episode, release: release.name)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(release.name)
-                                    .font(.system(size: 24))
-                                    .lineLimit(2)
-                                Text([release.isDub ? "DUB" : nil, release.seeders > 0 ? "\(release.seeders) SEEDS" : nil]
-                                        .compactMap { $0 }.joined(separator: " \u{00B7} "))
-                                    .font(.system(size: 20)).monospacedDigit()
-                                    .foregroundStyle(.secondary)
+                    List {
+                        ForEach(releases.filter { !$0.isOther }) { releaseRow($0, of: episode) }
+                        if releases.contains(where: \.isOther) {
+                            Section {
+                                ForEach(releases.filter(\.isOther)) { releaseRow($0, of: episode) }
+                            } header: {
+                                OtherResultsHeading(fontSize: 20)
                             }
                         }
                     }

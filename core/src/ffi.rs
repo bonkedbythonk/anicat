@@ -1087,6 +1087,8 @@ pub struct FfiTorrentChoice {
     /// Total torrent size in bytes, where the index lists it.
     pub size_bytes: Option<u64>,
     pub is_dub: bool,
+    /// Dropped by the release filter; offered for a hand pick only.
+    pub is_other: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record, serde::Serialize, serde::Deserialize)]
@@ -2549,6 +2551,7 @@ impl AnicatEngine {
                 seeders_known: c.seeders_known,
                 size_bytes: c.size_bytes,
                 is_dub: c.is_dub,
+                is_other: c.is_other,
             })
             .collect())
     }

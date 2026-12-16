@@ -1713,15 +1713,9 @@ async fn search_subsplease(
     out
 }
 
-async fn search_nyaa(
-    client: &reqwest::Client,
-    query: &str,
-    query_title_norm: &str,
-    alts: &[String],
-    siblings: &SiblingTitles<'_>,
-    criteria: ReleaseCriteria,
-) -> Vec<Candidate> {
-    let mut out = vec![];
+/// Every item of one Nyaa query, unscored (`score` 0), with whether Nyaa
+/// marks its uploader trusted.
+async fn fetch_nyaa(client: &reqwest::Client, query: &str) -> Vec<(Candidate, bool)> {
     let url = format!(
         "https://nyaa.si/?page=rss&c=1_2&f=0&s=seeders&o=desc&q={}",
         urlencoding_encode(query)
@@ -1742,7 +1736,7 @@ async fn search_nyaa(
             }
             Ok(r) if !r.status().is_success() => {
                 log::warn!("torrent: nyaa search returned HTTP {} for '{}'", r.status(), query);
-                return out;
+                return vec![];
             }
             Ok(r) => {
                 body = r.text().await.unwrap_or_default();
@@ -1758,12 +1752,9 @@ async fn search_nyaa(
             }
             Err(e) => {
                 log::warn!("torrent: nyaa search failed: {}", e);
-                return out;
+                return vec![];
             }
         }
-    }
-    if body.is_empty() {
-        return out;
     }
     let item_re = regex_lite::Regex::new(r"(?s)<item>(.*?)</item>").unwrap();
     let field = |item: &str, tag: &str| -> String {
@@ -1773,17 +1764,43 @@ async fn search_nyaa(
             .map(|c| minimal_unescape(c[1].trim()))
             .unwrap_or_default()
     };
-    for c in item_re.captures_iter(&body).take(40) {
-        let item = &c[1];
-        let name = field(item, "title");
-        let seeders: u64 = field(item, "nyaa:seeders").parse().unwrap_or(0);
+    item_re
+        .captures_iter(&body)
+        .take(40)
+        .map(|c| {
+            let item = &c[1];
+            let torrent_url = field(item, "link");
+            let infohash = field(item, "nyaa:infoHash");
+            let candidate = Candidate {
+                name: field(item, "title"),
+                magnet: (!infohash.is_empty()).then(|| magnet_from_infohash(&infohash)),
+                torrent_url: (!torrent_url.is_empty()).then_some(torrent_url),
+                seeders: field(item, "nyaa:seeders").parse().unwrap_or(0),
+                seeders_known: true,
+                size_bytes: parse_size(&field(item, "nyaa:size")),
+                score: 0,
+                assume_batch: false,
+            };
+            (candidate, field(item, "nyaa:trusted") == "Yes")
+        })
+        .collect()
+}
+
+async fn search_nyaa(
+    client: &reqwest::Client,
+    query: &str,
+    query_title_norm: &str,
+    alts: &[String],
+    siblings: &SiblingTitles<'_>,
+    criteria: ReleaseCriteria,
+) -> Vec<Candidate> {
+    let mut out = vec![];
+    for (mut candidate, trusted) in fetch_nyaa(client, query).await {
+        let seeders = candidate.seeders;
         if seeders < 2 {
             continue;
         }
-        let trusted = field(item, "nyaa:trusted") == "Yes";
-        let torrent_url = field(item, "link");
-        let infohash = field(item, "nyaa:infoHash");
-        let Some((mut score, assume_batch)) = score_release(&name, query_title_norm, alts, siblings, criteria) else {
+        let Some((mut score, assume_batch)) = score_release(&candidate.name, query_title_norm, alts, siblings, criteria) else {
             continue;
         };
         if trusted {
@@ -1800,23 +1817,36 @@ async fn search_nyaa(
         if seeders < LOW_SEEDER_THRESHOLD {
             score -= DEAD_SWARM_PENALTY;
         }
-        let magnet = if infohash.is_empty() {
-            None
-        } else {
-            Some(magnet_from_infohash(&infohash))
-        };
-        out.push(Candidate {
-            name,
-            magnet,
-            torrent_url: if torrent_url.is_empty() { None } else { Some(torrent_url) },
-            seeders,
-            seeders_known: true,
-            size_bytes: parse_size(&field(item, "nyaa:size")),
-            score,
-            assume_batch,
-        });
+        candidate.score = score;
+        candidate.assume_batch = assume_batch;
+        out.push(candidate);
     }
     out
+}
+
+/// Releases Nyaa lists for these titles with none of `score_release`'s rules
+/// applied, best seeded first: for the release picker, so a release the
+/// filter wrongly drops can still be chosen by hand. Never for auto-play.
+/// `assume_batch` stays clear, so a single-video torrent plays as picked and
+/// a pack still has to place the episode through `layout`.
+pub async fn unfiltered(client: &reqwest::Client, titles: &[String]) -> Vec<Candidate> {
+    let mut queries: Vec<String> = vec![];
+    for title in titles {
+        for t in std::iter::once(title.clone()).chain(short_title(title)) {
+            let q = search_query_form(&t);
+            if !q.is_empty() && !queries.iter().any(|e| e.eq_ignore_ascii_case(&q)) {
+                queries.push(q);
+            }
+        }
+    }
+    // One round: see the concurrency cap in `search_pool`.
+    queries.truncate(3);
+    let batches = futures_util::future::join_all(queries.iter().map(|q| fetch_nyaa(client, q))).await;
+    let found = batches.into_iter().flatten().map(|(c, _)| c).filter(|c| c.seeders > 0).collect();
+    let mut all = merge_duplicates(found);
+    all.sort_by_key(|c| std::cmp::Reverse(c.seeders));
+    all.truncate(40);
+    all
 }
 
 /// Find ranked torrent candidates for `titles` (AniList romaji/english/

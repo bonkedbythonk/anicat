@@ -1657,6 +1657,13 @@ extension AppModel {
             await stop.value
             guard playGeneration == generation else { throw CancellationError() }
         }
+        // Before any state is touched: a throw here leaves the previous
+        // episode's chrome intact, and the engine has not been asked for a
+        // swarm yet.
+        #if os(macOS)
+        try await VPNGate.ensureConnected()
+        guard playGeneration == generation else { throw CancellationError() }
+        #endif
         // A reader open over the player is a reader over the picture. Both
         // sit above it by design -- opening a chapter while an episode plays
         // is a deliberate thing to do -- but a *stream* arriving under an

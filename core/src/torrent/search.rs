@@ -2523,9 +2523,12 @@ pub(crate) fn stated_height(name: &str) -> Option<u32> {
         .max()
 }
 
-/// A stated resolution under `min`. A name that states none is not below.
-pub(crate) fn below_height(name: &str, min: u32) -> bool {
-    stated_height(name).is_some_and(|h| h < min)
+/// Whether a release fails a resolution floor: it states a height under `min`,
+/// or states none. A name that states none is no proof of HD: "Vampire Knight
+/// (Complete Series) [Dual Audio]" came down at 720x406 (measured with
+/// ffprobe) after a stated-only floor let it through.
+pub(crate) fn lacks_height(name: &str, min: u32) -> bool {
+    !stated_height(name).is_some_and(|h| h >= min)
 }
 
 #[cfg(test)]
@@ -2564,18 +2567,20 @@ mod tests {
 
     #[test]
     fn height_floor_reads_the_stated_resolution() {
-        let below = |n: &str| below_height(n, 1080);
-        assert!(below("[Erai-raws] Vampire Knight - 01 ~ 13 [480p]"));
-        assert!(below("[Group] Show - 05 [720p][HEVC]"));
-        assert!(below("Show S01E05 576p WEB"));
-        assert!(!below("[Group] Show - 05 (1080p)"));
-        assert!(!below("[GHOST] Vampire Knight (BD 1080p HEVC)"));
-        assert!(!below("Show S01 2160p UHD BluRay"));
-        assert!(!below("[coldhell] Vampire Knight"));
-        assert!(!below("[Group] Show [BD 10bit x265 FLAC]"));
-        assert!(!below("Show 1920x1080 x264"));
-        assert!(below("Show 1280x720 x264"));
-        assert!(!below("[Group] Show [1080p][720p]"));
+        let lacks = |n: &str| lacks_height(n, 1080);
+        assert!(lacks("[Erai-raws] Vampire Knight - 01 ~ 13 [480p]"));
+        assert!(lacks("[Group] Show - 05 [720p][HEVC]"));
+        assert!(lacks("Show S01E05 576p WEB"));
+        assert!(!lacks("[Group] Show - 05 (1080p)"));
+        assert!(!lacks("[GHOST] Vampire Knight (BD 1080p HEVC)"));
+        assert!(!lacks("Show S01 2160p UHD BluRay"));
+        assert!(!lacks("Show 1920x1080 x264"));
+        assert!(lacks("Show 1280x720 x264"));
+        assert!(!lacks("[Group] Show [1080p][720p]"));
+        // States nothing: not proof of HD (the measured 720x406 case).
+        assert!(lacks("Vampire Knight (Complete Series) [Dual Audio]"));
+        assert!(lacks("[coldhell] Vampire Knight"));
+        assert!(lacks("[Group] Show [BD 10bit x265 FLAC]"));
         assert_eq!(stated_height("[Group] Show - 480 [HEVC]"), None);
     }
 

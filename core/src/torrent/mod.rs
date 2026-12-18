@@ -182,8 +182,8 @@ pub struct ResolveTarget<'a> {
     /// release is tried first and these only when nothing else is left.
     pub lacking_audio: &'a [String],
     /// A floor on the stated resolution: a release whose name states a
-    /// height below it is dropped before anything is raced. A name that states
-    /// none passes. Set for Mac downloads only. See `search::below_height`.
+    /// height below it, or none at all, is dropped before anything is raced.
+    /// Set for Mac downloads only. See `search::lacks_height`.
     pub min_height: Option<u32>,
 }
 
@@ -1361,7 +1361,7 @@ impl TorrentManager {
         let remembered = remembered
             .filter(|rem| !rejected.contains(&rem.name))
             .filter(|rem| !lacking_audio.contains(&rem.name))
-            .filter(|rem| !min_height.is_some_and(|h| search::below_height(&rem.name, h)))
+            .filter(|rem| !min_height.is_some_and(|h| search::lacks_height(&rem.name, h)))
             .filter(|rem| {
             let disowned = search::names_a_sibling(&search::normalize(&rem.name), titles, sibling_titles);
             if disowned {
@@ -1538,7 +1538,7 @@ impl TorrentManager {
         let below_floor_msg = min_height.map(|h| format!("No {h}p release found for episode {episode}"));
         if let Some(h) = min_height {
             let before = candidates.len();
-            candidates.retain(|c| !search::below_height(&c.name, h));
+            candidates.retain(|c| !search::lacks_height(&c.name, h));
             if candidates.is_empty() && before > 0 {
                 return Err(below_floor_msg.unwrap_or_default());
             }

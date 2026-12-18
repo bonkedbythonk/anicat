@@ -997,6 +997,17 @@ extension AppModel {
         }
     }
 
+    /// Drops the VPN the play gate raised once no stream and no download
+    /// needs it: `playbackStopped` pauses the swarms, but a queued download
+    /// runs through the same engine and would otherwise go out unprotected.
+    func releaseVPNIfIdle() {
+        #if os(macOS)
+        guard currentPlaybackCatalogId == nil, activeStreamURL == nil,
+              downloadScheduler.active.isEmpty, downloadScheduler.pending.isEmpty else { return }
+        VPNGate.releaseIfOurs()
+        #endif
+    }
+
     /// Fills the free slots. A job that ends in any state, `.failed`
     /// included, frees its slot, so one dead release never stalls the rest.
     func pumpDownloads() {
@@ -1005,6 +1016,7 @@ extension AppModel {
                 await self?.runDownload(job)
                 self?.downloadScheduler.finish(job)
                 self?.pumpDownloads()
+                self?.releaseVPNIfIdle()
             }
         }
     }
@@ -1590,6 +1602,7 @@ extension AppModel {
         playbackMalId = nil
         ContinuityManager.shared.stopAdvertising()
         syncPlaybackSession()
+        releaseVPNIfIdle()
 
         // Pinned to the main actor rather than inheriting the caller's
         // context: from the app this is always main, but a test calling

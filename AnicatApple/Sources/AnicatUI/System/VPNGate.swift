@@ -17,9 +17,24 @@ enum VPNGate {
         var errorDescription: String? { "The VPN did not connect, so playback was not started." }
     }
 
+    /// True only when this gate brought the tunnel up. A VPN the owner had
+    /// already connected is theirs, and stopping an episode must not drop it.
+    @MainActor private static var connectedByUs = false
+    /// The disconnect in flight, through to `Disconnected`. A play right
+    /// after a stop reads `Connected` while it is still running, then loses
+    /// the tunnel under the swarm it just started; it waits for this first.
+    @MainActor private static var release: Task<Void, Never>?
+
+    private static var isActive: Bool {
+        UserDefaults.standard.bool(forKey: defaultsKey)
+            && FileManager.default.isExecutableFile(atPath: piactl.path)
+    }
+
+    @MainActor
     static func ensureConnected() async throws {
-        guard UserDefaults.standard.bool(forKey: defaultsKey),
-              FileManager.default.isExecutableFile(atPath: piactl.path) else { return }
+        guard isActive else { return }
+        await release?.value
+        release = nil
         if await run(["get", "connectionstate"]) == "Connected" { return }
         AppLog.write("[vpn] not connected, asking PIA to connect")
         _ = await run(["connect"])
@@ -28,10 +43,32 @@ enum VPNGate {
         for _ in 0..<40 {
             try Task.checkCancellation()
             try await Task.sleep(nanoseconds: 500_000_000)
-            if await run(["get", "connectionstate"]) == "Connected" { return }
+            if await run(["get", "connectionstate"]) == "Connected" {
+                connectedByUs = true
+                return
+            }
         }
         AppLog.write("[vpn] gave up waiting for Connected")
         throw NotConnected()
+    }
+
+    /// Drops the tunnel if `ensureConnected` raised it. The caller decides
+    /// when nothing is playing or downloading.
+    @MainActor
+    static func releaseIfOurs() {
+        guard connectedByUs, isActive else { return }
+        connectedByUs = false
+        AppLog.write("[vpn] nothing running, disconnecting PIA")
+        release = Task {
+            _ = await run(["disconnect"])
+            // `piactl disconnect` returns while PIA still reads Disconnecting,
+            // and a `connect` sent in that window is dropped: measured, a play
+            // right after a stop sat 20 s on Disconnected and failed.
+            for _ in 0..<20 {
+                if await run(["get", "connectionstate"]) == "Disconnected" { return }
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+        }
     }
 
     /// stdout of `piactl`, trimmed; nil when it could not run.

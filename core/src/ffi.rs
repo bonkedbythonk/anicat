@@ -1519,6 +1519,7 @@ impl AnicatEngine {
                     remembered,
                     rejected: &rejected,
                     lacking_audio: &lacking,
+                    min_height: None,
                 },
                 port,
             )
@@ -2539,6 +2540,7 @@ impl AnicatEngine {
                     remembered: None,
                     rejected: &[],
                     lacking_audio: &[],
+                    min_height: None,
                 },
             )
             .await;
@@ -2639,6 +2641,9 @@ impl AnicatEngine {
                     remembered: None,
                     rejected: &[],
                     lacking_audio: &[],
+                    // Mac downloads keep to 1080p and up; the phone and TV keep
+                    // smaller files on purpose. Streaming never sets it.
+                    min_height: if cfg!(target_os = "macos") { Some(1080) } else { None },
                 },
                 port,
             )
@@ -4501,6 +4506,7 @@ impl AnicatEngine {
                     remembered,
                     rejected: &[],
                     lacking_audio: &[],
+                    min_height: None,
                 },
                 port,
             )

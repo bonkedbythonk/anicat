@@ -181,6 +181,10 @@ pub struct ResolveTarget<'a> {
     /// language now asked for. A preference, not a filter: every other
     /// release is tried first and these only when nothing else is left.
     pub lacking_audio: &'a [String],
+    /// A floor on the stated resolution: a release whose name states a
+    /// height below it is dropped before anything is raced. A name that states
+    /// none passes. Set for Mac downloads only. See `search::below_height`.
+    pub min_height: Option<u32>,
 }
 
 /// Drops the releases the player has already found without the audio language
@@ -1216,7 +1220,7 @@ impl TorrentManager {
         target: ResolveTarget<'_>,
         proxy_port: u16,
     ) -> Result<String, String> {
-        let ResolveTarget { media, episode, titles, allow_episodeless, episode_count, aired_episodes, prefer_dub, prefer_small, browser_client, chosen_name, movie, series: series_criteria, entry, sibling_titles, resume_fraction, remembered, rejected, lacking_audio } = target;
+        let ResolveTarget { media, episode, titles, allow_episodeless, episode_count, aired_episodes, prefer_dub, prefer_small, browser_client, chosen_name, movie, series: series_criteria, entry, sibling_titles, resume_fraction, remembered, rejected, lacking_audio, min_height } = target;
         let criteria = search::ReleaseCriteria {
             episode,
             allow_episodeless,
@@ -1247,6 +1251,11 @@ impl TorrentManager {
         // search and resolves back to the same URL, which the Swift side
         // already treats as a no-op switch.
         let reusable = if chosen_name.is_some() {
+            None
+        } else if min_height.is_some() {
+            // The resolved map keeps no name, so a floor cannot be checked
+            // against it: a download searches instead of reusing a release
+            // an earlier play may have taken in 480p.
             None
         } else {
             let resolved = self.resolved.lock().await;
@@ -1352,6 +1361,7 @@ impl TorrentManager {
         let remembered = remembered
             .filter(|rem| !rejected.contains(&rem.name))
             .filter(|rem| !lacking_audio.contains(&rem.name))
+            .filter(|rem| !min_height.is_some_and(|h| search::below_height(&rem.name, h)))
             .filter(|rem| {
             let disowned = search::names_a_sibling(&search::normalize(&rem.name), titles, sibling_titles);
             if disowned {
@@ -1522,6 +1532,16 @@ impl TorrentManager {
         candidates.retain(|c| !rejected.contains(&c.name) || chosen_name.as_deref() == Some(c.name.as_str()));
         if plain_anime && chosen_name.is_none() {
             search::prefer_healthy_swarm(&mut candidates);
+        }
+        // After a hand pick is floated, so a pick below the floor is dropped
+        // too: a download has no picker.
+        let below_floor_msg = min_height.map(|h| format!("No {h}p release found for episode {episode}"));
+        if let Some(h) = min_height {
+            let before = candidates.len();
+            candidates.retain(|c| !search::below_height(&c.name, h));
+            if candidates.is_empty() && before > 0 {
+                return Err(below_floor_msg.unwrap_or_default());
+            }
         }
         prefer_without_lacking(&mut candidates, lacking_audio, chosen_name.as_deref());
         if prefer_small && chosen_name.is_none() {
@@ -1731,6 +1751,10 @@ impl TorrentManager {
                     last_err = e;
                 }
             }
+        }
+        if let Some(msg) = below_floor_msg {
+            log::warn!("[resolve] every release at the floor failed (last error: {last_err})");
+            return Err(msg);
         }
         Err(format!("All torrent candidates failed (last error: {})", last_err))
     }
@@ -4512,6 +4536,7 @@ mod tests {
                 remembered: None,
                 rejected: &[],
                 lacking_audio: &[],
+                min_height: None,
             },
             13370,
         )
@@ -4564,6 +4589,7 @@ mod tests {
             remembered,
             rejected: &[],
             lacking_audio: &[],
+            min_height: None,
         };
 
         let cold = TorrentManager::with_cache_dir(std::env::temp_dir().join("anicat-remembered-cold"));
@@ -4981,6 +5007,7 @@ mod tests {
                         remembered: None,
                         rejected: &[],
                         lacking_audio: &[],
+                        min_height: None,
                     },
                     13370,
                 )
@@ -5185,6 +5212,7 @@ mod tests {
                 remembered: None,
                 rejected: &[],
                 lacking_audio: &[],
+                min_height: None,
                 },
                 13370,
             )
@@ -5248,6 +5276,7 @@ mod tests {
                     remembered: None,
                     rejected: &[],
                     lacking_audio: &[],
+                    min_height: None,
                 },
                 13370,
             )
@@ -5318,6 +5347,7 @@ mod tests {
                     remembered: None,
                     rejected: &[],
                     lacking_audio: &[],
+                    min_height: None,
                 },
                 13370,
             )
@@ -5393,6 +5423,7 @@ mod tests {
                 remembered: None,
                 rejected: &[],
                 lacking_audio: &[],
+                min_height: None,
         };
 
         let cold_started = std::time::Instant::now();

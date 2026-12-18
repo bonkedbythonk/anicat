@@ -2511,6 +2511,23 @@ pub(crate) fn urlencoding_encode(s: &str) -> String {
     out
 }
 
+/// The tallest resolution a release name states ("1080p", "[480p]",
+/// "1920x1080"), or `None` when it states none. Many BD and WEB names do not.
+pub(crate) fn stated_height(name: &str) -> Option<u32> {
+    static RE: std::sync::LazyLock<regex_lite::Regex> = std::sync::LazyLock::new(|| {
+        regex_lite::Regex::new(r"(?i)(?:^|[^0-9])(?:\d{3,4}x(\d{3,4})(?:[^0-9a-z]|$)|(\d{3,4})[pi](?:[^a-z]|$))").unwrap()
+    });
+    RE.captures_iter(name)
+        .filter_map(|c| c.get(1).or(c.get(2))?.as_str().parse::<u32>().ok())
+        .filter(|h| (240..=4320).contains(h))
+        .max()
+}
+
+/// A stated resolution under `min`. A name that states none is not below.
+pub(crate) fn below_height(name: &str, min: u32) -> bool {
+    stated_height(name).is_some_and(|h| h < min)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2543,6 +2560,23 @@ mod tests {
             seeders_known: true,
             size_bytes: None,
         }
+    }
+
+    #[test]
+    fn height_floor_reads_the_stated_resolution() {
+        let below = |n: &str| below_height(n, 1080);
+        assert!(below("[Erai-raws] Vampire Knight - 01 ~ 13 [480p]"));
+        assert!(below("[Group] Show - 05 [720p][HEVC]"));
+        assert!(below("Show S01E05 576p WEB"));
+        assert!(!below("[Group] Show - 05 (1080p)"));
+        assert!(!below("[GHOST] Vampire Knight (BD 1080p HEVC)"));
+        assert!(!below("Show S01 2160p UHD BluRay"));
+        assert!(!below("[coldhell] Vampire Knight"));
+        assert!(!below("[Group] Show [BD 10bit x265 FLAC]"));
+        assert!(!below("Show 1920x1080 x264"));
+        assert!(below("Show 1280x720 x264"));
+        assert!(!below("[Group] Show [1080p][720p]"));
+        assert_eq!(stated_height("[Group] Show - 480 [HEVC]"), None);
     }
 
     fn named(name: &str, score: i64, seeders: u64) -> Candidate {

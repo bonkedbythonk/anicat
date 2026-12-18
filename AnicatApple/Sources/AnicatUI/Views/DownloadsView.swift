@@ -74,7 +74,7 @@ public struct DownloadsView: View {
     nonisolated static func isRemovable(_ state: MediaDetailView.EpisodeDownloadState) -> Bool {
         switch state {
         case .downloading: return false
-        case .notStarted, .done, .failed: return true
+        case .notStarted, .queued, .done, .failed: return true
         }
     }
 
@@ -89,7 +89,7 @@ public struct DownloadsView: View {
     private var queued: [AppModel.LibraryDownload] {
         downloads.filter {
             switch $0.state {
-            case .notStarted, .downloading, .failed: return true
+            case .notStarted, .queued, .downloading, .failed: return true
             case .done: return false
             }
         }
@@ -286,7 +286,7 @@ public struct DownloadsView: View {
     @ViewBuilder
     private func progressStatus(_ state: MediaDetailView.EpisodeDownloadState) -> some View {
         switch state {
-        case .notStarted:
+        case .notStarted, .queued:
             Text("Queued").sumiTabularMono(size: 11.5).foregroundColor(SumiTheme.muted)
         case .downloading(let percent):
             Text("\(Int(percent))%")

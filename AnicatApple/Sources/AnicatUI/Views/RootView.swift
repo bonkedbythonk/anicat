@@ -1325,8 +1325,9 @@ public struct RootView: View {
                                 )
                             },
                             onDownloadEpisode: { ep in
-                                Task { await model.startDownload(episode: ep.number) }
+                                model.startDownload(episode: ep.number)
                             },
+                            onDownloadAll: { model.downloadAll(episodes: $0) },
                             downloadStates: { model.downloadStates },
                             namespace: model.openingDetailSourceKey != nil ? cardNamespace : nil,
                             playerNamespace: playerNamespace,

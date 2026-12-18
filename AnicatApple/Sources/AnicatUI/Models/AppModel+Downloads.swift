@@ -5,6 +5,59 @@ import Foundation
 import SwiftUI
 import AnicatCoreKit
 
+/// Everything a download needs once it leaves the queue, captured at the tap:
+/// the detail page can move to another title before its turn comes.
+struct DownloadJob: Hashable, Sendable {
+    let catalog: FfiCatalog
+    let cardCatalog: MediaCard.CardCatalog
+    let catalogId: Int64
+    let episode: Int
+    let title: String
+    let coverURL: URL?
+}
+
+/// Caps concurrent downloads: `limit` overall and one per group (a title).
+/// All episodes of an anime resolve into one pack, and only two of its files
+/// stay selected with one at a time getting the swarm: the second download
+/// of a pack sat at 0.9% for the five minutes the first took (measured,
+/// 2 slots, 4-5 MiB/s), so parallel episodes of one title gain nothing. A
+/// blocked job is skipped, not waited on, so another title still uses the
+/// free slot. First in, first out within a group.
+struct DownloadScheduler<Job: Hashable, Group: Hashable> {
+    let limit: Int
+    let group: (Job) -> Group
+    private(set) var pending: [Job] = []
+    private(set) var active: Set<Job> = []
+
+    init(limit: Int, group: @escaping (Job) -> Group) {
+        self.limit = limit
+        self.group = group
+    }
+
+    /// False when the job is already waiting or running.
+    mutating func enqueue(_ job: Job) -> Bool {
+        guard !active.contains(job), !pending.contains(job) else { return false }
+        pending.append(job)
+        return true
+    }
+
+    /// The next job to start, or nil while every slot is taken or every
+    /// waiting job's group is already running.
+    mutating func next() -> Job? {
+        guard active.count < limit else { return nil }
+        let running = Set(active.map(group))
+        guard let index = pending.firstIndex(where: { !running.contains(group($0)) }) else { return nil }
+        let job = pending.remove(at: index)
+        active.insert(job)
+        return job
+    }
+
+    /// Frees the slot, whether the job finished or failed.
+    mutating func finish(_ job: Job) { active.remove(job) }
+
+    mutating func cancelPending(where matches: (Job) -> Bool) { pending.removeAll(where: matches) }
+}
+
 extension AppModel {
     /// Downloads take the smallest release that is as good a match (720p or
     /// HEVC) instead of streaming's pick, SubsPlease's 1.4 GB 1080p H.264:
@@ -88,6 +141,9 @@ extension AppModel {
     public func removeDownload(_ download: LibraryDownload, deleteFile: Bool) {
         libraryDownloads.removeAll { $0.id == download.id }
         pendingWatchedDownloadRemovals.remove(download.id)
+        downloadScheduler.cancelPending {
+            $0.cardCatalog == download.catalog && $0.catalogId == download.catalogId && $0.episode == download.episode
+        }
         if selectedMediaDetails?.id == download.catalogId {
             downloadStates[download.episode] = nil
         }

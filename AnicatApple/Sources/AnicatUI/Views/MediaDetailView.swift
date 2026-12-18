@@ -69,6 +69,8 @@ public struct MediaDetailView: View {
     /// AnicatCoreKit for it.
     public enum EpisodeDownloadState: Sendable, Equatable {
         case notStarted
+        /// Waiting for a download slot (`DownloadScheduler`).
+        case queued
         case downloading(percent: Double)
         case done(path: String)
         case failed(message: String)
@@ -350,6 +352,7 @@ public struct MediaDetailView: View {
     /// `chosen_name`).
     public let onPlayWithRelease: (EpisodeItem, String) -> Void
     public let onDownloadEpisode: (EpisodeItem) -> Void
+    public let onDownloadAll: ([Int]) -> Void
     /// Keyed by episode number. An episode with no entry has never had a
     /// download started — `EpisodeRow` treats that the same as `.notStarted`.
     /// A closure, not the dictionary: read inside `EpisodeListSection.body`
@@ -471,6 +474,7 @@ public struct MediaDetailView: View {
         onLoadReleaseCandidates: @escaping (Int) async -> [ReleaseCandidateItem] = { _ in [] },
         onPlayWithRelease: @escaping (EpisodeItem, String) -> Void = { _, _ in },
         onDownloadEpisode: @escaping (EpisodeItem) -> Void = { _ in },
+        onDownloadAll: @escaping ([Int]) -> Void = { _ in },
         downloadStates: @escaping () -> [Int: EpisodeDownloadState] = { [:] },
         namespace: Namespace.ID? = nil,
         playerNamespace: Namespace.ID? = nil,
@@ -523,6 +527,7 @@ public struct MediaDetailView: View {
         self.onLoadReleaseCandidates = onLoadReleaseCandidates
         self.onPlayWithRelease = onPlayWithRelease
         self.onDownloadEpisode = onDownloadEpisode
+        self.onDownloadAll = onDownloadAll
         self.downloadStates = downloadStates
         self.namespace = namespace
         self.playerNamespace = playerNamespace
@@ -1833,6 +1838,7 @@ public struct MediaDetailView: View {
                 onLoadReleaseCandidates: onLoadReleaseCandidates,
                 onPlayWithRelease: { episode, name in startingPlayback { onPlayWithRelease(episode, name) } },
                 onDownloadEpisode: downloadEpisode,
+                onDownloadAll: onDownloadAll,
                 catalogId: details.id,
                 playerNamespace: playerNamespace,
                 playerSourceKey: playerSourceKey
@@ -2174,6 +2180,7 @@ private struct EpisodeListSection: View {
     let onLoadReleaseCandidates: (Int) async -> [MediaDetailView.ReleaseCandidateItem]
     let onPlayWithRelease: (MediaDetailView.EpisodeItem, String) -> Void
     let onDownloadEpisode: (MediaDetailView.EpisodeItem) -> Void
+    let onDownloadAll: ([Int]) -> Void
     /// Only to build the morph key below — this section otherwise knows
     /// nothing about which title it is listing.
     let catalogId: Int64
@@ -2283,6 +2290,7 @@ private struct EpisodeListSection: View {
     var body: some View {
         let downloadStates = downloadStates()
         let target = resumeTarget
+        VStack(alignment: .leading, spacing: 12) {
         Group {
             if episodes.isEmpty {
                 if isLoading {
@@ -2333,6 +2341,11 @@ private struct EpisodeListSection: View {
         // transaction, and the episodes land from a fetch that sets them
         // with none, so without this the rows just appeared.
         .animation(.sumi(.arrive), value: [episodes.first?.number ?? -1, episodes.count])
+            if episodes.contains(where: \.isAired) {
+                SumiOutlineButton("Download all") { onDownloadAll(episodes.filter(\.isAired).map(\.number)) }
+                    .accessibilityLabel("Download all episodes")
+            }
+        }
     }
 }
 
@@ -2472,7 +2485,7 @@ private struct EpisodeRow: View, Equatable {
             switch downloadState {
             case .notStarted: Button("Download", action: onDownload)
             case .failed: Button("Retry download", action: onDownload)
-            case .downloading, .done: EmptyView()
+            case .queued, .downloading, .done: EmptyView()
             }
             Divider()
             Button("Choose source…", action: onOpenServerPicker)
@@ -2568,6 +2581,8 @@ private struct EpisodeRow: View, Equatable {
         }
         switch downloadState {
         case .notStarted: break
+        case .queued:
+            parts.append(Text("Queued").foregroundColor(SumiTheme.muted))
         case .downloading(let percent):
             parts.append(Text("Downloading \(Int(percent))%").foregroundColor(SumiTheme.muted))
         case .done:

@@ -1419,6 +1419,7 @@ public final class AppModel {
     }
 
     public var libraryDownloads: [LibraryDownload] = []
+    @ObservationIgnored var downloadScheduler = DownloadScheduler<DownloadJob, Int64>(limit: 2) { $0.catalogId }
     /// `LibraryDownload.id`s whose episode counted as watched while this
     /// setting was on; deleted once nothing is playing them. See
     /// `queueWatchedDownloadRemoval`.

@@ -963,65 +963,99 @@ extension AppModel {
         }
     }
 
-    /// Starts a "Download Episode" and polls its progress into
-    /// `downloadStates` until it finishes, one way or the other. The poll
-    /// loop is the only client of `episodeDownloadStatus` — the row itself
-    /// just reads `downloadStates[episode]`, same as every other piece of
-    /// reactive state this model exposes.
-    public func startDownload(episode: Int) async {
-        guard let engine, let details = selectedMediaDetails else { return }
+    /// Queues a "Download Episode". At most `DownloadScheduler` slots run at
+    /// once (`pumpDownloads`); the rest show `.queued`.
+    public func startDownload(episode: Int) {
+        guard let details = selectedMediaDetails else { return }
         // `.failed` passes: that row's button reads "click to retry", and a
         // guard that admitted only nil and `.notStarted` made the retry a
         // silent no-op. The engine dedupes the same way.
         switch downloadStates[episode] {
-        case .downloading?, .done?: return
+        case .queued?, .downloading?, .done?: return
         case nil, .notStarted?, .failed?: break
         }
-        downloadStates[episode] = .downloading(percent: 0)
-        setLibraryDownload(
-            catalogId: details.id, episode: episode, title: details.title,
-            coverURL: details.coverURL, state: .downloading(percent: 0),
-            catalog: currentDetailCatalog
+        let job = DownloadJob(
+            catalog: playbackCatalogForOpenDetail, cardCatalog: currentDetailCatalog,
+            catalogId: details.id, episode: episode, title: details.title, coverURL: details.coverURL
         )
+        guard downloadScheduler.enqueue(job) else { return }
+        downloadStates[episode] = .queued
+        setLibraryDownload(
+            catalogId: job.catalogId, episode: episode, title: job.title,
+            coverURL: job.coverURL, state: .queued, catalog: job.cardCatalog
+        )
+        pumpDownloads()
+    }
+
+    /// Queues the given (aired) episodes of the open page that are not
+    /// downloaded, downloading or queued already.
+    public func downloadAll(episodes: [Int]) {
+        guard let details = selectedMediaDetails else { return }
+        for episode in episodes
+        where finishedDownload(catalog: currentDetailCatalog, catalogId: details.id, episode: episode) == nil {
+            startDownload(episode: episode)
+        }
+    }
+
+    /// Fills the free slots. A job that ends in any state, `.failed`
+    /// included, frees its slot, so one dead release never stalls the rest.
+    func pumpDownloads() {
+        while let job = downloadScheduler.next() {
+            Task { @MainActor [weak self] in
+                await self?.runDownload(job)
+                self?.downloadScheduler.finish(job)
+                self?.pumpDownloads()
+            }
+        }
+    }
+
+    /// Runs one download and polls its progress into `downloadStates` until
+    /// it finishes, one way or the other. The poll loop is the only client of
+    /// `episodeDownloadStatus` — the row itself just reads
+    /// `downloadStates[episode]`, same as every other piece of reactive state
+    /// this model exposes.
+    private func runDownload(_ job: DownloadJob) async {
+        guard let engine else { return }
+        let catalogId = job.catalogId
+        let episode = job.episode
+        let title = job.title
+        let coverURL = job.coverURL
+        let card = job.cardCatalog
+        // Queued rows removed from the Downloads page were cancelled before
+        // `next()`; the page can still have moved on since the enqueue.
+        if selectedMediaDetails?.id == catalogId { downloadStates[episode] = .downloading(percent: 0) }
+        setLibraryDownload(catalogId: catalogId, episode: episode, title: title, coverURL: coverURL, state: .downloading(percent: 0), catalog: card)
         let preferDub = UserDefaults.standard.string(forKey: "anicat_sub_dub") == "Dubbed"
         #if os(iOS)
-        // At the tap, before the resolve: the request has to come from the
-        // app in the foreground, and the search and race that follow take
-        // seconds in which the viewer may already have left.
-        let backgroundKey = DownloadBackgroundTasks.key(catalogId: details.id, episode: episode)
-        DownloadBackgroundTasks.shared.begin(key: backgroundKey, title: details.title, subtitle: "Episode \(episode)")
+        // Where the download starts, not where it is queued: the request has
+        // to come from the app in the foreground, which a queued episode
+        // minutes later may no longer be. The silent-audio keep-alive covers
+        // the gap.
+        let backgroundKey = DownloadBackgroundTasks.key(catalogId: catalogId, episode: episode)
+        DownloadBackgroundTasks.shared.begin(key: backgroundKey, title: title, subtitle: "Episode \(episode)")
         #endif
         do {
             try await engine.startEpisodeDownload(
-                // The open page's catalog, not AniList's: a film downloaded
+                // The page's catalog, not AniList's: a film downloaded
                 // under `.anilist` searches for whatever anime carries the
                 // same number.
-                catalog: playbackCatalogForOpenDetail,
-                catalogId: details.id,
+                catalog: job.catalog,
+                catalogId: catalogId,
                 episode: Int64(episode),
-                title: details.title,
+                title: title,
                 preferDub: preferDub,
                 preferSmall: Self.prefersSmallerDownloads
             )
         } catch {
-            downloadStates[episode] = .failed(message: error.localizedDescription)
-            setLibraryDownload(catalogId: details.id, episode: episode, title: details.title, coverURL: details.coverURL, state: .failed(message: error.localizedDescription))
+            if selectedMediaDetails?.id == catalogId { downloadStates[episode] = .failed(message: error.localizedDescription) }
+            setLibraryDownload(catalogId: catalogId, episode: episode, title: title, coverURL: coverURL, state: .failed(message: error.localizedDescription), catalog: card)
             #if os(iOS)
             DownloadBackgroundTasks.shared.finish(key: backgroundKey, success: false)
             #endif
             return
         }
 
-        // Captured up front rather than re-read from `selectedMediaDetails`
-        // each tick — the detail page can move to a different title mid-poll
-        // and this loop must keep tracking the episode it started for, not
-        // whatever happens to be open.
-        let catalogId = details.id
-        let title = details.title
-        let coverURL = details.coverURL
-        // Same reason: the poll must ask about the catalog this download was
-        // started for, not whichever page is open a minute later.
-        let catalog = playbackCatalogForOpenDetail
+        let catalog = job.catalog
         while true {
             // A cancelled task returns from `sleep` at once; with the error
             // swallowed this became a hot FFI poll until the download ended.
@@ -1040,25 +1074,25 @@ extension AppModel {
             switch status {
             case .notStarted:
                 if mirrorToDetailPage { downloadStates[episode] = .notStarted }
-                setLibraryDownload(catalogId: catalogId, episode: episode, title: title, coverURL: coverURL, state: .notStarted)
+                setLibraryDownload(catalogId: catalogId, episode: episode, title: title, coverURL: coverURL, state: .notStarted, catalog: card)
             case .downloading(let percent):
                 // Whole percents, and only written on change: Observation
                 // invalidates on every set, and a tick that wrote the same
                 // value still re-ran the episode list once a second.
                 let next = MediaDetailView.EpisodeDownloadState.downloading(percent: percent.rounded())
                 if mirrorToDetailPage, downloadStates[episode] != next { downloadStates[episode] = next }
-                setLibraryDownload(catalogId: catalogId, episode: episode, title: title, coverURL: coverURL, state: .downloading(percent: percent))
+                setLibraryDownload(catalogId: catalogId, episode: episode, title: title, coverURL: coverURL, state: .downloading(percent: percent), catalog: card)
                 #if os(iOS)
                 DownloadBackgroundTasks.shared.update(key: backgroundKey, percent: percent)
                 #endif
                 continue
             case .done(let path):
                 if mirrorToDetailPage { downloadStates[episode] = .done(path: path) }
-                setLibraryDownload(catalogId: catalogId, episode: episode, title: title, coverURL: coverURL, state: .done(path: path))
+                setLibraryDownload(catalogId: catalogId, episode: episode, title: title, coverURL: coverURL, state: .done(path: path), catalog: card)
             case .failed(let message):
                 AppLog.write("[downloads] \(title) episode \(episode) failed: \(message)")
                 if mirrorToDetailPage { downloadStates[episode] = .failed(message: message) }
-                setLibraryDownload(catalogId: catalogId, episode: episode, title: title, coverURL: coverURL, state: .failed(message: message))
+                setLibraryDownload(catalogId: catalogId, episode: episode, title: title, coverURL: coverURL, state: .failed(message: message), catalog: card)
             }
             #if os(iOS)
             if case .done = status {

@@ -409,6 +409,10 @@ struct PhoneDetailView: View {
             Image(anicat: "exclamationmark.circle")
                 .font(.system(size: 14))
                 .foregroundStyle(SumiTheme.warning)
+        case .queued?:
+            Image(anicat: "hourglass")
+                .font(.system(size: 14))
+                .foregroundStyle(SumiTheme.muted)
         case .notStarted?, nil:
             EmptyView()
         }
@@ -447,6 +451,11 @@ struct PhoneDetailView: View {
                     .rowActions { episodeActions(episode) }
                     Divider().overlay(SumiTheme.border)
                 }
+                SumiOutlineButton("Download all") {
+                    model.downloadAll(episodes: model.selectedEpisodes.filter(\.isAired).map(\.number))
+                }
+                .accessibilityLabel("Download all episodes")
+                .padding(16)
             }
         }
     }
@@ -457,11 +466,11 @@ struct PhoneDetailView: View {
         // Same engine path as the Mac's per-row button; the
         // Downloads page under More lists the result.
         switch model.downloadStates[episode.number] {
-        case .downloading?, .done?:
+        case .queued?, .downloading?, .done?:
             EmptyView()
         default:
             Button {
-                Task { await model.startDownload(episode: episode.number) }
+                model.startDownload(episode: episode.number)
             } label: {
                 Label("Download", anicat: "arrow.down.circle")
             }

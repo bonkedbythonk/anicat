@@ -89,7 +89,7 @@ final class LiveActivityBridge {
                     let state = DownloadActivityAttributes.ContentState(percent: 0, status: message)
                     Task { await activity.end(ActivityContent(state: state, staleDate: nil), dismissalPolicy: .after(Date().addingTimeInterval(60))) }
                 }
-            case .notStarted:
+            case .notStarted, .queued:
                 break
             }
         }

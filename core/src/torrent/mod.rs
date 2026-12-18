@@ -563,6 +563,17 @@ fn pausable_torrents(all: &[usize], downloading: &HashSet<usize>) -> HashSet<usi
     all.iter().copied().filter(|id| !downloading.contains(id)).collect()
 }
 
+/// Whether a download's stall clock restarts this tick: bytes arrived for its
+/// own file, or for the torrent as a whole. Only two files of a pack stay
+/// selected and one at a time gets the swarm, so the second download of a
+/// pack sat at 0.9% of 1420 MB for the five minutes the first one took
+/// (measured, Vampire Knight BD pack, 4-5 MiB/s) and a slower link ran it
+/// into the limit while the torrent was healthy. A torrent that moves is
+/// not stalled.
+fn download_progressed(file_done: u64, last_file_done: u64, torrent_done: u64, last_torrent_done: u64) -> bool {
+    file_done > last_file_done || torrent_done > last_torrent_done
+}
+
 /// Record `file_id` as the most recently wanted file of a torrent, dropping
 /// whatever fell out of the window. Most recent last.
 ///
@@ -2034,6 +2045,7 @@ impl TorrentManager {
             const LOG_EVERY_TICKS: u64 = 30;
             let started = std::time::Instant::now();
             let mut last_done = 0u64;
+            let mut last_torrent_done = 0u64;
             let mut last_progress = std::time::Instant::now();
             let mut tick = 0u64;
             let mut finished = false;
@@ -2066,8 +2078,10 @@ impl TorrentManager {
                     finished = true;
                     break;
                 }
-                if done > last_done {
-                    last_done = done;
+                let torrent_done = handle.stats().progress_bytes;
+                if download_progressed(done, last_done, torrent_done, last_torrent_done) {
+                    last_done = last_done.max(done);
+                    last_torrent_done = last_torrent_done.max(torrent_done);
                     last_progress = std::time::Instant::now();
                 } else if last_progress.elapsed() >= STALL_LIMIT {
                     stalled = true;
@@ -3744,6 +3758,16 @@ mod tests {
         let pausable = pausable_torrents(&[0, 1, 2, 3], &downloading);
         assert_eq!(pausable, [0, 1, 3].into_iter().collect());
         assert_eq!(pausable_torrents(&[0, 1], &HashSet::new()), [0, 1].into_iter().collect());
+    }
+
+    #[test]
+    fn a_waiting_download_is_not_stalled_while_its_torrent_moves() {
+        // Own file idle, torrent fetching another file of the pack.
+        assert!(download_progressed(0, 0, 2_000, 1_000));
+        // Own file moved.
+        assert!(download_progressed(500, 400, 500, 500));
+        // Nothing arrived anywhere: the clock keeps running.
+        assert!(!download_progressed(400, 400, 1_000, 1_000));
     }
 
     /// The background purge empties the cache except for the episode last

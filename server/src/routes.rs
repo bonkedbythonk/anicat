@@ -41,6 +41,8 @@ pub fn router(state: AppState) -> Router {
         .route("/api/list/{entry}", delete(remove_from_list))
         .route("/api/forget", post(forget))
         .route("/api/cache", get(cache_bytes).delete(purge_cache))
+        .route("/api/downloads", get(downloads_list).post(downloads_add))
+        .route("/api/downloads/{catalog}/{id}/{episode}", delete(downloads_remove))
         .route("/api/token", post(set_token))
         .route("/api/viewer", get(viewer))
         .route("/api/skin-art/{skin}/{name}", get(skin_art))
@@ -461,6 +463,54 @@ async fn skin_art(State(s): State<AppState>, Path((skin, name)): Path<(String, S
         Some(bytes) => ([(header::CONTENT_TYPE, "image/jpeg"), (header::CACHE_CONTROL, "no-cache")], bytes).into_response(),
         None => StatusCode::NOT_FOUND.into_response(),
     }
+}
+
+#[derive(Deserialize)]
+struct DownloadBody {
+    #[serde(default = "default_catalog")]
+    catalog: FfiCatalog,
+    catalog_id: i64,
+    title: String,
+    episodes: Vec<i64>,
+    #[serde(default)]
+    prefer_dub: bool,
+}
+
+async fn downloads_list(State(s): State<AppState>) -> ApiResult<Json<Value>> {
+    Ok(Json(json!(s.downloads.list().await?)))
+}
+
+/// One episode or a whole list of them (Download all); the queue decides
+/// how many run at once.
+async fn downloads_add(State(s): State<AppState>, ApiJson(b): ApiJson<DownloadBody>) -> ApiResult<Json<Value>> {
+    let jobs = b
+        .episodes
+        .iter()
+        .map(|&episode| crate::downloads::Job {
+            catalog: b.catalog,
+            catalog_id: b.catalog_id,
+            episode,
+            title: b.title.clone(),
+            prefer_dub: b.prefer_dub,
+        })
+        .collect();
+    let queued = s.downloads.enqueue(jobs).await?;
+    Ok(Json(json!({ "queued": queued })))
+}
+
+#[derive(Deserialize)]
+struct RemoveDownloadQuery {
+    #[serde(default)]
+    delete_file: bool,
+}
+
+async fn downloads_remove(
+    State(s): State<AppState>,
+    ApiPath((catalog, id, episode)): ApiPath<(FfiCatalog, i64, i64)>,
+    ApiQuery(q): ApiQuery<RemoveDownloadQuery>,
+) -> ApiResult<StatusCode> {
+    s.downloads.remove(catalog, id, episode, q.delete_file).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn cache_bytes(State(s): State<AppState>) -> Json<Value> {

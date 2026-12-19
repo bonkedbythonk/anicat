@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use anicat_core::ffi::AnicatEngine;
 
+use crate::downloads::Downloads;
 use crate::player::Player;
 use crate::writer::Writer;
 
@@ -14,6 +15,7 @@ pub struct AppState {
     /// Every progress and list write goes through this; see `writer.rs`.
     pub writer: Writer,
     pub player: Arc<Player>,
+    pub downloads: Arc<Downloads>,
     pub data_dir: PathBuf,
     /// The port the API bound, after the fallback scan.
     pub port: u16,
@@ -47,10 +49,12 @@ impl AppState {
         let http = reqwest::Client::new();
         let prefs = Arc::new(crate::player::prefs::PrefsStore::load(&data_dir));
         let player = Arc::new(Player::new(engine.clone(), writer.clone(), prefs, http.clone()));
+        let downloads = Downloads::new(engine.clone());
         Self {
             engine,
             writer,
             player,
+            downloads,
             data_dir,
             port: 0,
             log_redirected: false,

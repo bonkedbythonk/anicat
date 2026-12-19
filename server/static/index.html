@@ -385,6 +385,11 @@
   .ep .acts .lk { font-size: 12px; }
   .ep .frame .play-dot { width: 30px; height: 30px; }
   .ep .frame .play-dot svg { width: 13px; height: 13px; }
+  .dls { display: grid; }
+  .dl { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 1rem; align-items: center; padding: .6rem .4rem; box-shadow: 0 1px 0 var(--line); font-size: 13px; }
+  .dl .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
+  .dl .st { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .dlall { margin-top: 1.2rem; }
   .lk { background: none; border: 0; padding: 0; cursor: pointer; color: var(--muted); }
   .lk:hover { color: var(--fg); }
 
@@ -683,6 +688,7 @@
       <a class="first" href="#/search" data-tab="search" title="Search (/)" aria-label="Search"><span data-icon="search"></span></a>
       <a href="#/" data-tab="home" title="Home (g h)" aria-label="Home"><span data-icon="home"></span></a>
       <a href="#/library" data-tab="library" title="Library (g l)" aria-label="Library"><span data-icon="library"></span></a>
+      <a href="#/downloads" data-tab="downloads" title="Downloads" aria-label="Downloads"><span data-icon="download"></span></a>
       <a href="#/schedule" data-tab="schedule" data-anime-only title="Schedule (g s)" aria-label="Schedule"><span data-icon="calendar"></span></a>
     </nav>
     <div class="grow"></div>
@@ -744,6 +750,7 @@ const ICONS = {
   calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg>',
   library: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5v15M9 4.5v15"/><path d="m13 5.2 3.6-.9 3.4 14.4-3.6.9z"/></svg>',
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>',
+  download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg>',
   chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 20V11M10 20V5M15 20v-7M20 20V8"/></svg>',
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6 18 18M6 18l1.4-1.4M16.6 7.4 18 6"/></svg>',
   play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.8v14.4a.8.8 0 0 0 1.2.7l11.3-7.2a.8.8 0 0 0 0-1.4L8.2 4.1A.8.8 0 0 0 7 4.8z"/></svg>',
@@ -2295,6 +2302,12 @@ function drawEpisodes(host, { d, catalog, catalogId, episodes, token, extrasP })
   const groupBar = el("div", { class: "groups" });
   const gridHost = el("div", { class: "eps" });
   host.append(groupBar, gridHost);
+  const aired = episodes.filter((e) => e.is_aired).map((e) => e.number);
+  if (aired.length > 1) {
+    host.append(el("button", { type: "button", class: "btn dlall", text: "Download all",
+      onclick: () => queueDownloads({ catalog, catalogId, title, episodes: aired }) }));
+  }
+  refreshDownloads();
 
   // Groups: a series' seasons from TMDB's season map (the engine numbers
   // episodes straight through), otherwise blocks of 50 for long runs.
@@ -2334,6 +2347,7 @@ function drawEpisodes(host, { d, catalog, catalogId, episodes, token, extrasP })
           ep.is_aired && ep.runtime_minutes ? el("span", {}, `${ep.runtime_minutes} min`) : null,
           pos),
         el("div", { class: "acts" },
+          ep.is_aired ? dlButton({ catalog, catalogId, episode: ep.number, title }) : null,
           ep.is_aired ? el("button", { type: "button", class: "lk", text: "Releases", onclick: () => openReleases({ catalog, catalogId, episode: ep.number, title, cover }) }) : null,
           ep.is_aired && !ep.is_watched ? el("button", { type: "button", class: "lk", text: "Mark watched", onclick: () => markWatched(catalog, catalogId, ep.number) }) : null),
       );
@@ -2471,6 +2485,87 @@ async function markWatched(catalog, catalogId, episode) {
 }
 
 // ---- views: stats -----------------------------------------------------------
+
+// ---- downloads ---------------------------------------------------------------
+
+// The server owns the queue; the page only asks for its state. Polls every 2 s
+// while anything is queued or running and stops when nothing is.
+const downloads = { rows: new Map(), subs: new Set(), timer: null };
+const dlKey = (catalog, id, episode) => `${catalog}:${id}:${episode}`;
+const dlBusy = (r) => r.state === "queued" || r.state === "resolving" || r.state === "downloading";
+
+async function refreshDownloads() {
+  let rows;
+  try { rows = await api("GET", "/api/downloads"); } catch (e) { return; }
+  downloads.rows = new Map(rows.map((r) => [dlKey(r.catalog, r.catalog_id, r.episode), r]));
+  for (const draw of [...downloads.subs]) {
+    if (draw.node && !draw.node.isConnected) downloads.subs.delete(draw); else draw(rows);
+  }
+  clearTimeout(downloads.timer);
+  if (rows.some(dlBusy)) downloads.timer = setTimeout(refreshDownloads, 2000);
+}
+
+function dlStateText(r) {
+  switch (r.state) {
+    case "queued": return "Queued";
+    case "resolving": return "Starting...";
+    case "downloading": return `Downloading ${Math.round(r.percent || 0)}%`;
+    case "failed": return "Failed";
+    default: return r.bytes ? `Downloaded, ${bytes(r.bytes)}` : "Downloaded";
+  }
+}
+
+async function queueDownloads({ catalog, catalogId, title, episodes }) {
+  try {
+    const r = await api("POST", "/api/downloads", { catalog, catalog_id: catalogId, title, episodes, prefer_dub: preferDub(catalog, catalogId) });
+    toast(r.queued ? `Queued ${r.queued} episode${r.queued === 1 ? "" : "s"}.` : "Nothing new to download.");
+  } catch (e) { toast(errorText(e), true); }
+  refreshDownloads();
+}
+
+// One episode's Download link, which then reads Queued, a percentage, or Downloaded.
+function dlButton(o) {
+  const btn = el("button", { type: "button", class: "lk" });
+  const draw = () => {
+    const r = downloads.rows.get(dlKey(o.catalog, o.catalogId, o.episode));
+    btn.disabled = !!r && r.state !== "failed";
+    btn.textContent = !r ? "Download" : r.state === "failed" ? "Failed, retry" : dlStateText(r);
+    btn.title = r && r.state === "failed" ? r.message : "";
+  };
+  draw.node = btn;
+  downloads.subs.add(draw);
+  draw();
+  btn.addEventListener("click", () => queueDownloads({ catalog: o.catalog, catalogId: o.catalogId, title: o.title, episodes: [o.episode] }));
+  return btn;
+}
+
+async function viewDownloads(host, token) {
+  const p = page(host);
+  p.append(el("h1", {}, "Downloads"),
+    el("p", { class: "meta", style: "margin:-.6rem 0 1.4rem" }, "Saved to the Anicat folder inside your Downloads folder. Two run at a time, one per title."));
+  const list = el("div", { class: "dls" });
+  p.append(list);
+  const draw = (rows) => {
+    if (token !== state.renderToken) return;
+    if (!rows.length) { list.replaceChildren(el("p", { class: "empty", text: "Nothing downloaded yet. Use Download on an episode." })); return; }
+    list.replaceChildren(...rows.map((r) => {
+      const busy = dlBusy(r) && r.state !== "queued";
+      return el("div", { class: "dl" },
+        el("span", { class: "t", title: r.message || r.path || "" }, `${r.title || "Title " + r.catalog_id} - episode ${r.episode}`),
+        el("span", { class: "st" + (r.state === "failed" ? " error" : "") }, r.state === "failed" && r.message ? `Failed: ${r.message}` : dlStateText(r)),
+        busy ? el("span", {}) : el("button", { type: "button", class: "lk", text: r.state === "done" ? "Delete" : "Remove", onclick: async () => {
+          const file = r.state === "done";
+          if (file && !confirm("Delete this file from your Downloads folder?")) return;
+          try { await api("DELETE", `/api/downloads/${r.catalog}/${r.catalog_id}/${r.episode}?delete_file=${file}`); } catch (e) { toast(errorText(e), true); }
+          refreshDownloads();
+        } }));
+    }));
+  };
+  draw.node = list;
+  downloads.subs.add(draw);
+  await refreshDownloads();
+  if (!downloads.rows.size) draw([]);
+}
 
 async function viewStats(host, token) {
   const p = page(host);
@@ -2811,6 +2906,7 @@ async function render() {
       case "library": await viewLibrary(host, token, parts[1]); break;
       case "search": await viewSearch(host, token, parts[1] ? decodeURIComponent(parts[1]) : ""); break;
       case "title": await viewTitle(host, token, parts[1], parts[2], parts[3]); break;
+      case "downloads": await viewDownloads(host, token); break;
       case "stats": await viewStats(host, token); break;
       case "settings": await viewSettings(host, token); break;
       case "signin": await viewSignIn(host, token); break;

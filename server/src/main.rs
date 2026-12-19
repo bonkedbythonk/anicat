@@ -8,6 +8,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod config;
+mod downloads;
 mod error;
 mod guard;
 mod logging;
@@ -130,10 +131,12 @@ fn main() {
             .expect("reqwest client");
         let prefs = Arc::new(player::prefs::PrefsStore::load(&data_dir));
         let player = Arc::new(Player::new(engine.clone(), writer.clone(), prefs, http.clone()));
+        let downloads = downloads::Downloads::new(engine.clone());
         let state = AppState {
             engine,
             writer,
             player,
+            downloads,
             data_dir: data_dir.clone(),
             port,
             log_redirected,

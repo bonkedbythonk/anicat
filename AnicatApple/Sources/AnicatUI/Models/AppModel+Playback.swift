@@ -1003,7 +1003,10 @@ extension AppModel {
     func releaseVPNIfIdle() {
         #if os(macOS)
         guard currentPlaybackCatalogId == nil, activeStreamURL == nil,
-              downloadScheduler.active.isEmpty, downloadScheduler.pending.isEmpty else { return }
+              downloadScheduler.active.isEmpty, downloadScheduler.pending.isEmpty else {
+            AppLog.write("[vpn] release held: playing=\(currentPlaybackCatalogId != nil || activeStreamURL != nil) downloads=\(downloadScheduler.active.count + downloadScheduler.pending.count)")
+            return
+        }
         VPNGate.releaseIfOurs()
         #endif
     }

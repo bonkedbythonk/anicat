@@ -37,16 +37,18 @@ enum VPNGate {
         release = nil
         if await run(["get", "connectionstate"]) == "Connected" { return }
         AppLog.write("[vpn] not connected, asking PIA to connect")
+        // Ours from here, not from the moment the poll sees Connected: PIA
+        // can take longer than the wait below, finish connecting after the
+        // throw, and a retry then finds it Connected and returns early. With
+        // the flag set only on the poll, that tunnel was never released.
+        connectedByUs = true
         _ = await run(["connect"])
         // 20 s: PIA measured 3-6 s to Connected on openvpn; past that the
         // region is unreachable and waiting longer only hides it.
         for _ in 0..<40 {
             try Task.checkCancellation()
             try await Task.sleep(nanoseconds: 500_000_000)
-            if await run(["get", "connectionstate"]) == "Connected" {
-                connectedByUs = true
-                return
-            }
+            if await run(["get", "connectionstate"]) == "Connected" { return }
         }
         AppLog.write("[vpn] gave up waiting for Connected")
         throw NotConnected()
@@ -56,7 +58,10 @@ enum VPNGate {
     /// when nothing is playing or downloading.
     @MainActor
     static func releaseIfOurs() {
-        guard connectedByUs, isActive else { return }
+        guard connectedByUs, isActive else {
+            AppLog.write("[vpn] release skipped: connectedByUs=\(connectedByUs) active=\(isActive)")
+            return
+        }
         connectedByUs = false
         AppLog.write("[vpn] nothing running, disconnecting PIA")
         release = Task {

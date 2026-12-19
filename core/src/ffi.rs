@@ -2641,9 +2641,10 @@ impl AnicatEngine {
                     remembered: None,
                     rejected: &[],
                     lacking_audio: &[],
-                    // Mac downloads keep to 1080p and up; the phone and TV keep
-                    // smaller files on purpose. Streaming never sets it.
-                    min_height: if cfg!(target_os = "macos") { Some(1080) } else { None },
+                    // Desktop downloads (Mac and the Windows server) keep to
+                    // 1080p and up; the phone and TV keep smaller files on
+                    // purpose. Streaming never sets it.
+                    min_height: if cfg!(any(target_os = "macos", target_os = "windows")) { Some(1080) } else { None },
                 },
                 port,
             )

@@ -624,12 +624,30 @@ fn throughput_target_bytes(required_bps: f64, window: std::time::Duration) -> u6
 /// subtitle written "Show / Subtitle") and other separators that would
 /// otherwise be read as directory boundaries or fail outright on APFS.
 fn sanitize_path_component(name: &str) -> String {
+    // Windows refuses more characters than the other platforms do: without
+    // this a title like "...Girls in a Dungeon?" made the copy fail there.
     let cleaned: String = name
         .chars()
-        .map(|c| if matches!(c, '/' | '\\' | ':') { '-' } else { c })
+        .filter(|c| !(cfg!(windows) && matches!(c, '?' | '"' | '*' | '<' | '>')))
+        .map(|c| if matches!(c, '/' | '\\' | ':') || (cfg!(windows) && c == '|') { '-' } else { c })
         .collect();
-    let trimmed = cleaned.trim();
+    // Windows also drops a trailing dot or space from a folder name, so the
+    // path the copy returns would no longer exist.
+    let trimmed = if cfg!(windows) { cleaned.trim().trim_end_matches('.') } else { cleaned.trim() };
     if trimmed.is_empty() { "Untitled".to_string() } else { trimmed.to_string() }
+}
+
+/// The file name (without extension) a finished download is saved under:
+/// "Title - 07" for an episode, padded to the width of the last episode's
+/// number (at least two digits) so the folder sorts in order, and just
+/// "Title" for a film. `filename_episode` reads the numbered form back, which
+/// is what lets the Downloads-folder scan adopt these files.
+pub(crate) fn download_file_stem(title: &str, episode: i64, episode_count: Option<i64>, is_movie: bool) -> String {
+    if is_movie {
+        return title.to_string();
+    }
+    let width = episode_count.unwrap_or(0).max(episode).max(0).to_string().len().max(2);
+    format!("{title} - {episode:0width$}")
 }
 
 impl Default for TorrentManager {
@@ -1991,7 +2009,7 @@ impl TorrentManager {
     /// download surviving a different episode of the same pack being watched
     /// costs one extra `update_only_files` call a second rather than a
     /// dedicated second pin.
-    pub fn spawn_episode_download(self: &Arc<Self>, session: &Arc<Session>, torrent_id: usize, file_id: usize, display_title: String) {
+    pub fn spawn_episode_download(self: &Arc<Self>, session: &Arc<Session>, torrent_id: usize, file_id: usize, display_title: String, file_stem: String) {
         let mgr = self.clone();
         let session = session.clone();
         tokio::spawn(async move {
@@ -2145,10 +2163,13 @@ impl TorrentManager {
             log::info!("[downloads] {display_title} finished in {}s", started.elapsed().as_secs());
 
             let dest_dir = downloads_root().join(sanitize_path_component(&display_title));
-            let file_name = relative_filename
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_else(|| format!("{display_title}.mkv"));
+            // Named by title and episode, not by the release's own name: a
+            // folder holding two groups' releases, or a pack that does not pad
+            // its numbers, listed out of order in Explorer or Finder.
+            let file_name = match relative_filename.extension() {
+                Some(ext) => format!("{file_stem}.{}", ext.to_string_lossy()),
+                None => file_stem,
+            };
             let dest_path = dest_dir.join(sanitize_path_component(&file_name));
 
             let copy_result = tokio::task::spawn_blocking({
@@ -3672,6 +3693,36 @@ fn piece_ranges_in_file(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_download_is_named_by_title_and_padded_episode() {
+        assert_eq!(download_file_stem("Frieren", 7, Some(28), false), "Frieren - 07");
+        assert_eq!(download_file_stem("One Piece", 7, Some(1150), false), "One Piece - 0007");
+        assert_eq!(download_file_stem("Dune", 1, Some(1), true), "Dune");
+        // A count the catalog does not know yet never narrows the number.
+        assert_eq!(download_file_stem("Show", 120, None, false), "Show - 120");
+    }
+
+    /// The Downloads-folder scan adopts a file only if the indexer's parser
+    /// reads an episode back out of its name; a digit in the title must not
+    /// win over the number the stem puts last.
+    #[test]
+    fn a_download_name_reads_back_as_its_episode() {
+        for (title, ep, count) in [("Mob Psycho 100", 3, 12), ("86 EIGHTY-SIX", 11, 11), ("Frieren", 7, 28), ("One Piece", 1156, 1160)] {
+            let stem = download_file_stem(title, ep, Some(count), false);
+            assert_eq!(search::filename_episode(&format!("{stem}.mkv")), Some(ep), "{stem}");
+        }
+    }
+
+    #[test]
+    fn windows_only_characters_are_removed_on_windows() {
+        let cleaned = sanitize_path_component("Is It Wrong?: A \"Dungeon\" <Tale> | Part.");
+        if cfg!(windows) {
+            assert_eq!(cleaned, "Is It Wrong- A Dungeon Tale - Part");
+        } else {
+            assert_eq!(cleaned, "Is It Wrong?- A \"Dungeon\" <Tale> | Part.");
+        }
+    }
 
     /// EBML header, then a segment of unknown size holding `children`.
     fn matroska(children: &[u8]) -> Vec<u8> {

@@ -2664,8 +2664,22 @@ impl AnicatEngine {
             Some(c) => c.titles[0].clone(),
             None => info.titles[0].clone(),
         });
+        let is_movie = match &cinema {
+            Some(c) => !c.is_series,
+            None => info.hint.kind == layout::EntryKind::Movie,
+        };
+        let episode_count = match &cinema {
+            Some(c) => Some(c.episode_count),
+            None => info.episode_count,
+        };
+        let file_stem = crate::torrent::download_file_stem(
+            &display_title,
+            episode,
+            episode_count,
+            is_movie,
+        );
         self.torrents
-            .spawn_episode_download(&session, torrent_id, file_id, display_title.clone());
+            .spawn_episode_download(&session, torrent_id, file_id, display_title.clone(), file_stem);
         // Watched here as well as by whatever UI is open: the engine's own
         // download map is session-only, and the copy it leaves in the
         // Downloads folder outlives every process. Without a row written when

@@ -527,6 +527,25 @@ impl Registry {
         .map_err(|e| e.to_string())
     }
 
+    /// Only the path: re-recording a moved file stamped `downloaded_at` with
+    /// now, so every phone update put old downloads at the top of the list.
+    pub fn move_downloaded_episode(
+        &self,
+        catalog: Catalog,
+        catalog_id: i64,
+        episode: i64,
+        path: &str,
+    ) -> Result<(), String> {
+        let conn = self.lock()?;
+        conn.execute(
+            "UPDATE downloaded_episodes SET path = ?4
+             WHERE catalog = ?1 AND catalog_id = ?2 AND episode_number = ?3",
+            params![catalog.as_str(), catalog_id, episode, path],
+        )
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+    }
+
     pub fn forget_downloaded_episode(
         &self,
         catalog: Catalog,

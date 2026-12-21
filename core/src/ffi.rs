@@ -1858,13 +1858,11 @@ impl AnicatEngine {
         for mut row in rows {
             if !std::path::Path::new(&row.path).exists() {
                 if let Some(moved) = rebased_download_path(&root, &row.path) {
-                    if let Err(e) = self.registry.record_downloaded_episode(
+                    if let Err(e) = self.registry.move_downloaded_episode(
                         row.catalog,
                         row.catalog_id,
                         row.episode_number,
-                        row.title.as_deref(),
                         &moved,
-                        row.bytes,
                     ) {
                         log::warn!("downloads: updating a moved file's path failed: {e}");
                     }

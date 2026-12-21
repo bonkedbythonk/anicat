@@ -1898,15 +1898,17 @@ public struct MpvSurface {
             var audio = tracks.audio.first(where: \.isSelected)
             defer { applySubtitleRule(forAudio: audio) }
             guard let memory else { return }
-            if let lang = memory.audioLang,
-               let match = Self.matchTrack(in: tracks.audio, lang: lang, title: nil) {
+            if let lang = memory.audioLang {
+                // The remembered subtitles went with a remembered audio
+                // language: when this file does not have it, the language
+                // rule decides instead. Restored anyway, a Sub episode's
+                // English track came back over a dub.
+                guard let match = Self.matchTrack(in: tracks.audio, lang: lang, title: nil) else { return }
                 mpv_set_property_string(mpv, "aid", match.id)
                 audio = match
-            } else {
-                // The remembered subtitles went with a remembered audio
-                // language this file does not have: the language rule
-                // decides instead. Restored anyway, a Sub episode's English
-                // track came back over a dub.
+            } else if !Self.restoresLoneSubtitle(preferDub: Self.preferDubSetting(), audio: audio) {
+                // A subtitle picked on its own stores no audio language.
+                // It comes back under Sub, but not over an English dub.
                 return
             }
             if let lang = memory.subtitleLang,
@@ -1918,6 +1920,10 @@ public struct MpvSurface {
                 // rule straight over the top of it.
                 selectSubtitleTrack(id: match.id)
             }
+        }
+
+        static func restoresLoneSubtitle(preferDub: Bool, audio: PlayerTrack?) -> Bool {
+            !(preferDub && audio?.isEnglishAudio == true)
         }
 
         /// The track a remembered language names. The stored title decides

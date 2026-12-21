@@ -97,3 +97,11 @@ struct PlayerTrackTests {
         #expect(PlayerTrack.preferredSubtitle(preferDub: false, tracks: [], explicit: nil) == nil)
     }
 }
+
+@MainActor @Test func aSubtitlePickedAloneStaysOffAnEnglishDub() {
+    let english = PlayerTrack(id: "1", lang: "eng", title: nil, isSelected: true, isForced: false)
+    let japanese = PlayerTrack(id: "2", lang: "jpn", title: nil, isSelected: true, isForced: false)
+    #expect(MpvSurface.Coordinator.restoresLoneSubtitle(preferDub: false, audio: japanese))
+    #expect(MpvSurface.Coordinator.restoresLoneSubtitle(preferDub: true, audio: japanese))
+    #expect(!MpvSurface.Coordinator.restoresLoneSubtitle(preferDub: true, audio: english))
+}

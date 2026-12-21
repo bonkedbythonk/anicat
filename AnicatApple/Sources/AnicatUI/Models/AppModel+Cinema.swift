@@ -708,7 +708,9 @@ extension AppModel {
     /// detail snapshot on disk and costs nothing; anything else is one
     /// TMDB detail, cached for a day, and only for rows actually shown.
     public func loadCinemaLibrary() async {
-        guard let engine, cinemaAvailable else { return }
+        // The cinema log and its shelf are the registry's alone, with no
+        // fixture to stand in: empty beats the owner's own.
+        guard let engine, cinemaAvailable, !ScreenshotFixtures.isEnabled else { return }
         // Off the main actor, as `reloadActivity` does for the anime log, and
         // guarded the same way: an older read landing after a newer one or a
         // clear put dropped rows back.

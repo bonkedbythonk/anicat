@@ -857,11 +857,14 @@ extension AppModel {
         var watching: [MediaSummary] = []
         var watchingFailed = false
         do { watching = try await watchingTask } catch { watchingFailed = true }
-        let rewatching = (try? await rewatchingTask) ?? []
-        let planning = (try? await planningTask) ?? []
+        var rewatching = (try? await rewatchingTask) ?? []
+        var planning = (try? await planningTask) ?? []
         var profile = try? await profileTask
         if ScreenshotFixtures.isEnabled {
             watching = ScreenshotFixtures.watching(from: trending)
+            // Both feed the Schedule's "In your list" and Up Next.
+            rewatching = []
+            planning = []
             profile = ScreenshotFixtures.profile(favourites: trending, favouriteManga: [])
         }
         trendingItems = trending.map(Self.card)

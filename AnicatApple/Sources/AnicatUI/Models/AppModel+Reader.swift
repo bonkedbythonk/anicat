@@ -684,6 +684,9 @@ extension AppModel {
     /// type, so a hotspot counts as cellular too. Read per chapter, so a pass
     /// that started on Wi-Fi stops when the phone walks out of range.
     static var mayPredownload: Bool {
+        // Fixture shelves are trending titles; fetching them left real
+        // chapters in offline-manga to be cleaned by hand.
+        if ScreenshotFixtures.isEnabled { return false }
         #if os(iOS)
         return !NetworkReachability.shared.isExpensive
         #else
@@ -717,6 +720,8 @@ extension AppModel {
         guard let engine else { return }
         for item in mangaReading.prefix(8) {
             let progress = Double(item.progress ?? 0)
+            // Fixture progress must not delete chapters really downloaded.
+            if ScreenshotFixtures.isEnabled { continue }
             dropReadPredownloads(catalogId: item.id, through: progress)
             guard Self.mayPredownload else { continue }
             // A finished run has nothing left to fetch, and asking the

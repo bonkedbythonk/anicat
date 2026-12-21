@@ -42,7 +42,7 @@ extension AppModel {
                 toUnix: Int64(to.timeIntervalSince1970)
             )
             recordAniListSuccess()
-            calendarMonths[key] = slots
+            calendarMonths[key] = ScreenshotFixtures.isEnabled ? ScreenshotFixtures.calendar(slots) : slots
         } catch {
             // Deliberately leaves the key unset: caching the empty result
             // would make one failed request mean the month stays blank for
@@ -102,7 +102,7 @@ extension AppModel {
     /// like it needing no token: the registry recorded it.
     @MainActor
     public func loadReadingActivity() {
-        guard let engine else { return }
+        guard let engine, !ScreenshotFixtures.isEnabled else { return }
         let rows = (try? engine.readingActivity(limit: 120)) ?? []
         readingActivity = rows.map {
             HistoryView.ReadingEntry(

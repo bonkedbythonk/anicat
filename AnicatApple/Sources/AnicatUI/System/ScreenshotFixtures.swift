@@ -65,6 +65,16 @@ enum ScreenshotFixtures {
         }
     }
 
+    /// The month calendar's slots carry the account's own list flags.
+    static func calendar(_ slots: [FfiAiringSlot]) -> [FfiAiringSlot] {
+        slots.map { slot in
+            var s = slot
+            s.onUserList = s.catalogId % 4 == 0
+            s.userStatus = s.onUserList ? "CURRENT" : nil
+            return s
+        }
+    }
+
     static func profile(favourites: [MediaSummary], favouriteManga: [MediaSummary]) -> ViewerProfile {
         ViewerProfile(
             name: "Yuki",

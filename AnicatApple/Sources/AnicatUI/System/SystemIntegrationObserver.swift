@@ -98,6 +98,7 @@ public struct SystemIntegrationObserver: View {
                     // whatever the failed load left behind, and a loading
                     // spinner over it would be the second interruption.
                     Task { await model.refreshAll(showLoading: false) }
+                    Task { await model.resumeUnfinishedDownloads() }
                 }
             }
             .onChange(of: model.systemIntegrationSignature, initial: true) { _, _ in

@@ -1126,7 +1126,9 @@ public final class AppModel {
         // Paints last-known home state before the engine has even finished
         // constructing, and skips the launch spinner entirely for a relaunch
         // that has one. `refreshAll` below still runs and replaces it.
-        let cachedHome = HomeCache.load()
+        // Not under fixtures: the snapshot is the owner's real shelves, and a
+        // fresh one skips the refresh that would have replaced them.
+        let cachedHome = ScreenshotFixtures.isEnabled ? nil : HomeCache.load()
         if let cachedHome { applyHomeCache(cachedHome) }
         isLoading = cachedHome == nil
         defer { isLoading = false }
@@ -1176,6 +1178,8 @@ public final class AppModel {
             let port = try await coreEngine.streamPort()
             print("Anicat Rust Engine ready! Dynamic stream server on port: \(port)")
             self.isInitialized = true
+            // Its own task: the VPN gate can wait 20 s.
+            Task { await resumeUnfinishedDownloads() }
 
             // The librqbit session and its DHT bootstrap, paid now instead of
             // on the first press of Play. `resolve` logs `session=...ms`;

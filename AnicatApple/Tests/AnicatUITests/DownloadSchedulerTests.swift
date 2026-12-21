@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import AnicatUI
 
@@ -51,4 +52,20 @@ import Testing
         let none = scheduler.next()
         #expect(none == nil)
     }
+}
+
+@Test func unfinishedDownloadsSurviveUntilTheyEnd() throws {
+    let defaults = try #require(UserDefaults(suiteName: "anicat-unfinished-test"))
+    defaults.removePersistentDomain(forName: "anicat-unfinished-test")
+    let row = UnfinishedDownload(catalog: .anilist, catalogId: 1, episode: 3, title: "A", coverURL: nil)
+
+    UnfinishedDownload.remember(row, in: defaults)
+    UnfinishedDownload.remember(row, in: defaults)
+    #expect(UnfinishedDownload.load(from: defaults) == [row])
+
+    // Same number in another catalog is another title.
+    UnfinishedDownload.forget(catalog: .tmdbTv, catalogId: 1, episode: 3, in: defaults)
+    #expect(UnfinishedDownload.load(from: defaults) == [row])
+    UnfinishedDownload.forget(catalog: .anilist, catalogId: 1, episode: 3, in: defaults)
+    #expect(UnfinishedDownload.load(from: defaults).isEmpty)
 }

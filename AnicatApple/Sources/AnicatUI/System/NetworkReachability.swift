@@ -39,6 +39,19 @@ public final class NetworkReachability {
 
     public init() {}
 
+    /// The path as it is now. `isOnline` reads true until the monitor's
+    /// first report, which at launch may not have arrived.
+    nonisolated static func currentPath() async -> NWPath {
+        let monitor = NWPathMonitor()
+        let paths = AsyncStream<NWPath> { continuation in
+            monitor.pathUpdateHandler = { continuation.yield($0) }
+            continuation.onTermination = { _ in monitor.cancel() }
+            monitor.start(queue: DispatchQueue(label: "com.anicat.reachability.once"))
+        }
+        for await path in paths { return path }
+        return monitor.currentPath
+    }
+
     public func start(onReconnect: @escaping @MainActor () -> Void) {
         guard !started else { return }
         started = true

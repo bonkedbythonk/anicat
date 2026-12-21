@@ -16,6 +16,43 @@ struct DownloadJob: Hashable, Sendable {
     let coverURL: URL?
 }
 
+/// A download that has been asked for and has not ended, kept in
+/// `UserDefaults`. The queue lives in memory and the engine only records
+/// finished files, so a quit or a suspended phone app lost the download's
+/// row, and a phone's partial file was evicted with it (measured 2026-12-06).
+struct UnfinishedDownload: Codable, Equatable {
+    let catalog: MediaCard.CardCatalog
+    let catalogId: Int64
+    let episode: Int
+    let title: String
+    let coverURL: URL?
+
+    static let key = "anicat_unfinished_downloads"
+
+    func isSame(catalog: MediaCard.CardCatalog, catalogId: Int64, episode: Int) -> Bool {
+        self.catalog == catalog && self.catalogId == catalogId && self.episode == episode
+    }
+
+    static func load(from defaults: UserDefaults = .standard) -> [UnfinishedDownload] {
+        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode([UnfinishedDownload].self, from: $0) } ?? []
+    }
+
+    static func save(_ rows: [UnfinishedDownload], to defaults: UserDefaults = .standard) {
+        defaults.set(try? JSONEncoder().encode(rows), forKey: key)
+    }
+
+    static func remember(_ row: UnfinishedDownload, in defaults: UserDefaults = .standard) {
+        var rows = load(from: defaults)
+        guard !rows.contains(where: { $0.isSame(catalog: row.catalog, catalogId: row.catalogId, episode: row.episode) }) else { return }
+        rows.append(row)
+        save(rows, to: defaults)
+    }
+
+    static func forget(catalog: MediaCard.CardCatalog, catalogId: Int64, episode: Int, in defaults: UserDefaults = .standard) {
+        save(load(from: defaults).filter { !$0.isSame(catalog: catalog, catalogId: catalogId, episode: episode) }, to: defaults)
+    }
+}
+
 /// Caps concurrent downloads: `limit` overall and one per group (a title).
 /// All episodes of an anime resolve into one pack, and only two of its files
 /// stay selected with one at a time getting the swarm: the second download
@@ -134,6 +171,59 @@ extension AppModel {
         #endif
     }
 
+    /// Queues again what the last session did not finish. Nothing here was
+    /// pressed, so anything that would make a restart unwelcome (offline,
+    /// cellular, no VPN) holds the rows instead: listed, still saved, and
+    /// removable. Called again when the network comes back.
+    func resumeUnfinishedDownloads() async {
+        guard !ScreenshotFixtures.isEnabled else { return }
+        var waiting: [UnfinishedDownload] = []
+        for row in UnfinishedDownload.load() {
+            if finishedDownload(catalog: row.catalog, catalogId: row.catalogId, episode: row.episode) != nil {
+                UnfinishedDownload.forget(catalog: row.catalog, catalogId: row.catalogId, episode: row.episode)
+            } else if !downloadScheduler.active.union(downloadScheduler.pending).contains(where: {
+                $0.cardCatalog == row.catalog && $0.catalogId == row.catalogId && $0.episode == row.episode
+            }) {
+                waiting.append(row)
+            }
+        }
+        // Before the VPN gate: connecting for an empty list left PIA up with
+        // nothing to release it.
+        guard !waiting.isEmpty else { return }
+
+        func hold(_ reason: String) {
+            AppLog.write("[downloads] not resuming \(waiting.count): \(reason)")
+            for row in waiting {
+                setLibraryDownload(
+                    catalogId: row.catalogId, episode: row.episode, title: row.title,
+                    coverURL: row.coverURL, state: .failed(message: "Interrupted: \(reason)"), catalog: row.catalog
+                )
+            }
+        }
+        let path = await NetworkReachability.currentPath()
+        guard path.status == .satisfied else { return hold("offline") }
+        #if os(iOS)
+        guard !path.isExpensive else { return hold("on cellular") }
+        #endif
+        #if os(macOS)
+        do { try await VPNGate.ensureConnected() } catch { return hold(error.localizedDescription) }
+        #endif
+
+        for row in waiting {
+            let job = DownloadJob(
+                catalog: row.catalog.ffi, cardCatalog: row.catalog,
+                catalogId: row.catalogId, episode: row.episode, title: row.title, coverURL: row.coverURL
+            )
+            guard downloadScheduler.enqueue(job) else { continue }
+            AppLog.write("[downloads] resuming \(row.title) ep \(row.episode)")
+            setLibraryDownload(
+                catalogId: row.catalogId, episode: row.episode, title: row.title,
+                coverURL: row.coverURL, state: .queued, catalog: row.catalog
+            )
+        }
+        pumpDownloads()
+    }
+
     /// Forgets a download and, when asked, deletes its file. The phone's
     /// Downloads page used to drop the row only: the file stayed in the app's
     /// container, where nothing else can reach it, and the row came back at
@@ -141,6 +231,7 @@ extension AppModel {
     public func removeDownload(_ download: LibraryDownload, deleteFile: Bool) {
         libraryDownloads.removeAll { $0.id == download.id }
         pendingWatchedDownloadRemovals.remove(download.id)
+        UnfinishedDownload.forget(catalog: download.catalog, catalogId: download.catalogId, episode: download.episode)
         downloadScheduler.cancelPending {
             $0.cardCatalog == download.catalog && $0.catalogId == download.catalogId && $0.episode == download.episode
         }

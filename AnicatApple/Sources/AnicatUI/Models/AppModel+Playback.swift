@@ -979,6 +979,10 @@ extension AppModel {
             catalogId: details.id, episode: episode, title: details.title, coverURL: details.coverURL
         )
         guard downloadScheduler.enqueue(job) else { return }
+        UnfinishedDownload.remember(UnfinishedDownload(
+            catalog: job.cardCatalog, catalogId: job.catalogId, episode: episode,
+            title: job.title, coverURL: job.coverURL
+        ))
         downloadStates[episode] = .queued
         setLibraryDownload(
             catalogId: job.catalogId, episode: episode, title: job.title,
@@ -1064,6 +1068,10 @@ extension AppModel {
         } catch {
             if selectedMediaDetails?.id == catalogId { downloadStates[episode] = .failed(message: error.localizedDescription) }
             setLibraryDownload(catalogId: catalogId, episode: episode, title: title, coverURL: coverURL, state: .failed(message: error.localizedDescription), catalog: card)
+            // Offline every start fails: that one is kept for the reconnect.
+            if NetworkReachability.shared.isOnline {
+                UnfinishedDownload.forget(catalog: card, catalogId: catalogId, episode: episode)
+            }
             #if os(iOS)
             DownloadBackgroundTasks.shared.finish(key: backgroundKey, success: false)
             #endif
@@ -1108,6 +1116,9 @@ extension AppModel {
                 AppLog.write("[downloads] \(title) episode \(episode) failed: \(message)")
                 if mirrorToDetailPage { downloadStates[episode] = .failed(message: message) }
                 setLibraryDownload(catalogId: catalogId, episode: episode, title: title, coverURL: coverURL, state: .failed(message: message), catalog: card)
+            }
+            if NetworkReachability.shared.isOnline {
+                UnfinishedDownload.forget(catalog: card, catalogId: catalogId, episode: episode)
             }
             #if os(iOS)
             if case .done = status {

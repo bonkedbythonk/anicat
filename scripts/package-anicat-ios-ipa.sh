@@ -53,6 +53,7 @@ STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/Payload"
 ditto "$APP" "$STAGE/Payload/$SCHEME.app"
+bash "$ROOT/scripts/scrub-build-paths.sh" "$STAGE/Payload/$SCHEME.app"
 
 mkdir -p "$APPLE/dist"
 rm -f "$IPA"

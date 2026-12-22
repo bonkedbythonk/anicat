@@ -52,12 +52,6 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 cp "$EXE_PATH" "$APP/Contents/MacOS/$EXE_NAME"
 chmod 755 "$APP/Contents/MacOS/$EXE_NAME"
-# The symbol table's debug map lists every object file by absolute path, home
-# folder and username included. Before codesign, which stripping would break.
-if [ "$CONFIG" = "release" ]; then
-    strip -S "$APP/Contents/MacOS/$EXE_NAME"
-fi
-
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -276,6 +270,9 @@ else
     echo "=== Codesigning executable ($SIGN_IDENTITY) ==="
 fi
 xattr -cr "$APP" 2>/dev/null || true
+if [ "$CONFIG" = "release" ]; then
+    bash "$ROOT/scripts/scrub-build-paths.sh" "$APP"
+fi
 codesign -s "$SIGN_IDENTITY" --force "$APP/Contents/MacOS/$EXE_NAME"
 # Explicit identifier: without one the signature is identified by the
 # executable's name plus a hash, which is neither what the bundle claims nor

@@ -206,7 +206,7 @@ extension AppModel {
         guard !path.isExpensive else { return hold("on cellular") }
         #endif
         #if os(macOS)
-        do { try await VPNGate.ensureConnected() } catch { return hold(error.localizedDescription) }
+        do { try await requireVPN() } catch { return hold(error.localizedDescription) }
         #endif
 
         for row in waiting {
@@ -539,4 +539,80 @@ extension AppModel {
 
         publishPlaybackPresence()
     }
+}
+
+extension AppModel {
+    /// Play and Download: connects, then lets the engine run torrents.
+    func requireVPN() async throws {
+        #if os(macOS)
+        try await VPNGate.ensureConnected()
+        allowTorrents()
+        #endif
+    }
+
+    #if os(macOS)
+    private func allowTorrents() {
+        engine?.allowTorrents()
+        Self.torrentsMayRun += 1
+    }
+    #endif
+
+    /// Every torrent start that nobody pressed for asks this first. Play and
+    /// Download use `requireVPN` instead, which connects.
+    func vpnAllowsBackgroundWork() async -> Bool {
+        #if os(macOS)
+        guard await VPNGate.isSafeNow() else {
+            AppLog.write("[vpn] not connected, skipping background torrent work")
+            return false
+        }
+        allowTorrents()
+        #endif
+        return true
+    }
+
+    /// Brings the torrent session and its DHT up early, when that may not
+    /// leak the address.
+    func warmEngine(_ engine: AnicatEngine) async {
+        guard await vpnAllowsBackgroundWork() else { return }
+        await engine.warmUp()
+    }
+
+    #if os(macOS)
+    /// Stops the swarms when the tunnel drops, and picks the downloads up
+    /// again when it returns. Polled, so up to `vpnPollSeconds` of traffic
+    /// can still get out.
+    func watchVPN() async {
+        var dropped = false
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(Self.vpnPollSeconds))
+            if dropped {
+                guard await VPNGate.isSafeNow() else { continue }
+                dropped = false
+                allowTorrents()
+                await resumeUnfinishedDownloads()
+                continue
+            }
+            // Zero until something was allowed to run, and again after a halt.
+            let allowed = Self.torrentsMayRun
+            guard allowed > 0, !(await VPNGate.isSafeNow()), let engine,
+                  // Allowed again while asking: the answer is out of date.
+                  allowed == Self.torrentsMayRun else { continue }
+            Self.torrentsMayRun = 0
+            dropped = true
+            await engine.haltTorrents()
+            if resolveStartedAt != nil {
+                AppLog.write("[vpn] tunnel dropped: cancelling the play")
+                cancelResolve()
+            } else if activeStreamURL?.isFileURL == false {
+                AppLog.write("[vpn] tunnel dropped: stopping the stream")
+                handlePlaybackFailure("The VPN disconnected, so playback was stopped.")
+            }
+        }
+    }
+
+    static let vpnPollSeconds = 3
+    /// Counts allows since the last halt. Static: an extension cannot store
+    /// on `AppModel`, and the app has one model.
+    static var torrentsMayRun = 0
+    #endif
 }

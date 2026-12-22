@@ -566,7 +566,7 @@ public final class AppModel {
     /// first candidate's 3.5s peer wait with it ("no peers connected").
     func warmEngineAfterResume() {
         guard let engine else { return }
-        Task.detached(priority: .utility) { await engine.warmUp() }
+        Task { await warmEngine(engine) }
     }
     /// That preresolve while it runs, so a play of the same episode can wait
     /// for it rather than resolve beside it; see `resolveAndPlay`.
@@ -1180,12 +1180,15 @@ public final class AppModel {
             self.isInitialized = true
             // Its own task: the VPN gate can wait 20 s.
             Task { await resumeUnfinishedDownloads() }
+            #if os(macOS)
+            Task { await watchVPN() }
+            #endif
 
             // The librqbit session and its DHT bootstrap, paid now instead of
             // on the first press of Play. `resolve` logs `session=...ms`;
             // before this it was the whole cold-start cost of the first play
             // of every app session, after it that number is ~0.
-            let warmUp = Task.detached(priority: .utility) { await coreEngine.warmUp() }
+            let warmUp = Task { await warmEngine(coreEngine) }
 
             // Returns at once whether or not Discord is running; the engine
             // retries the connection for as long as presence stays on.

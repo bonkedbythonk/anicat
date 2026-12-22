@@ -749,7 +749,8 @@ extension AppModel {
             // top: the peek is long enough for a Handoff or the viewer's first
             // click to have started a play, and a preload begun after it
             // competes with that play for its swarm.
-            guard let self, self.activeStreamURL == nil, self.resolveStartedAt == nil else { return }
+            guard let self, await self.vpnAllowsBackgroundWork(),
+                  self.activeStreamURL == nil, self.resolveStartedAt == nil else { return }
             do {
                 _ = try await engine.resolveStream(req: request)
             } catch {

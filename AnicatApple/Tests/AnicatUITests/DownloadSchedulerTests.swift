@@ -69,3 +69,13 @@ import Testing
     UnfinishedDownload.forget(catalog: .anilist, catalogId: 1, episode: 3, in: defaults)
     #expect(UnfinishedDownload.load(from: defaults).isEmpty)
 }
+
+#if os(macOS)
+@Test func torrentsRunOnlyInsideTheTunnelWhenOneIsRequired() {
+    #expect(VPNGate.isSafe(required: false, state: "Disconnected"))
+    #expect(VPNGate.isSafe(required: true, state: "Connected"))
+    for state in ["Disconnected", "Connecting", "Reconnecting", "Interrupted", nil] {
+        #expect(!VPNGate.isSafe(required: true, state: state))
+    }
+}
+#endif

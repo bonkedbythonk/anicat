@@ -1001,17 +1001,32 @@ extension AppModel {
         }
     }
 
+    private var isIdleForVPNRelease: Bool {
+        currentPlaybackCatalogId == nil && activeStreamURL == nil && resolveStartedAt == nil
+            && downloadScheduler.active.isEmpty && downloadScheduler.pending.isEmpty
+    }
+
     /// Drops the VPN the play gate raised once no stream and no download
     /// needs it: `playbackStopped` pauses the swarms, but a queued download
     /// runs through the same engine and would otherwise go out unprotected.
     func releaseVPNIfIdle() {
         #if os(macOS)
-        guard currentPlaybackCatalogId == nil, activeStreamURL == nil,
-              downloadScheduler.active.isEmpty, downloadScheduler.pending.isEmpty else {
+        guard isIdleForVPNRelease else {
             AppLog.write("[vpn] release held: playing=\(currentPlaybackCatalogId != nil || activeStreamURL != nil) downloads=\(downloadScheduler.active.count + downloadScheduler.pending.count)")
             return
         }
-        VPNGate.releaseIfOurs()
+        guard VPNGate.willRelease else { return VPNGate.releaseIfOurs() }
+        // Halted first: a finished download goes on seeding, and a resolve
+        // still in the engine would add its torrent after the disconnect.
+        // On `pendingPlaybackStop` so the next play waits this out.
+        let previous = pendingPlaybackStop
+        pendingPlaybackStop = Task {
+            await previous?.value
+            guard isIdleForVPNRelease else { return }
+            Self.torrentsMayRun = 0
+            await engine?.haltTorrents()
+            VPNGate.releaseIfOurs()
+        }
         #endif
     }
 
@@ -1054,6 +1069,8 @@ extension AppModel {
         DownloadBackgroundTasks.shared.begin(key: backgroundKey, title: title, subtitle: "Episode \(episode)")
         #endif
         do {
+            await pendingPlaybackStop?.value
+            try await requireVPN()
             try await engine.startEpisodeDownload(
                 // The page's catalog, not AniList's: a film downloaded
                 // under `.anilist` searches for whatever anime carries the
@@ -1068,8 +1085,9 @@ extension AppModel {
         } catch {
             if selectedMediaDetails?.id == catalogId { downloadStates[episode] = .failed(message: error.localizedDescription) }
             setLibraryDownload(catalogId: catalogId, episode: episode, title: title, coverURL: coverURL, state: .failed(message: error.localizedDescription), catalog: card)
-            // Offline every start fails: that one is kept for the reconnect.
-            if NetworkReachability.shared.isOnline {
+            // Offline and VPN-less starts always fail: those are kept. Read
+            // off the failure, not the tunnel, which may be back already.
+            if NetworkReachability.shared.isOnline, !error.localizedDescription.contains("VPN") {
                 UnfinishedDownload.forget(catalog: card, catalogId: catalogId, episode: episode)
             }
             #if os(iOS)
@@ -1117,7 +1135,9 @@ extension AppModel {
                 if mirrorToDetailPage { downloadStates[episode] = .failed(message: message) }
                 setLibraryDownload(catalogId: catalogId, episode: episode, title: title, coverURL: coverURL, state: .failed(message: message), catalog: card)
             }
-            if NetworkReachability.shared.isOnline {
+            var vpnStopped = false
+            if case .failed(let message) = status { vpnStopped = message.contains("VPN") }
+            if NetworkReachability.shared.isOnline, !vpnStopped {
                 UnfinishedDownload.forget(catalog: card, catalogId: catalogId, episode: episode)
             }
             #if os(iOS)
@@ -1311,6 +1331,7 @@ extension AppModel {
                     preload: true
                 )
                 Task.detached(priority: .utility) {
+                    guard await self.vpnAllowsBackgroundWork() else { return }
                     do {
                         let handle = try await engine.resolveStream(req: req)
                         await MainActor.run {
@@ -1722,7 +1743,7 @@ extension AppModel {
         // episode's chrome intact, and the engine has not been asked for a
         // swarm yet.
         #if os(macOS)
-        try await VPNGate.ensureConnected()
+        try await requireVPN()
         guard playGeneration == generation else { throw CancellationError() }
         #endif
         // A reader open over the player is a reader over the picture. Both

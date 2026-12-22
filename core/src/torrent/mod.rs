@@ -470,6 +470,10 @@ pub struct TorrentManager {
     /// A std mutex beside the tokio one above because the places that must
     /// spare these (`cleanup_protected`, `pause_all`) are sync or hold no
     /// await point to spend on it. See `spawn_episode_download`.
+    /// Bumped by `halt_all`; a download task started before the bump ends.
+    halts: std::sync::atomic::AtomicU64,
+    /// Set by `halt_all`, cleared by `allow`: nothing is added or unpaused.
+    blocked: std::sync::atomic::AtomicBool,
     downloading: std::sync::Mutex<HashMap<usize, u32>>,
     /// See `ResolveProgress`. Each entry carries how many resolves are
     /// writing it. A std mutex: written from inside the racing candidate
@@ -692,6 +696,8 @@ impl TorrentManager {
             last_played_name: std::sync::Mutex::new(None),
             downloads: tokio::sync::Mutex::new(HashMap::new()),
             downloading: std::sync::Mutex::new(HashMap::new()),
+            halts: Default::default(),
+            blocked: Default::default(),
             progress: std::sync::Mutex::new(HashMap::new()),
         }
     }
@@ -1306,7 +1312,9 @@ impl TorrentManager {
                 self.resolved.lock().await.remove(&(media, episode));
                 revived = self.winners.lock().await.get(&(media, episode)).cloned();
             } else if let Some(handle) = session.get(r.torrent_id.into()) {
+                self.check_allowed()?;
                 let _ = session.unpause(&handle).await;
+                self.keep_if_allowed(&session, r.torrent_id).await?;
                 // Being in the session is not the same as still being
                 // selected: another episode of the same pack resolving in the
                 // meantime narrows `only_files` down to its own window, and
@@ -1898,6 +1906,49 @@ impl TorrentManager {
         cleanup_cache(&self.cache_dir, Some(&session), &self.cleanup_protected(None), Some(pack)).await;
     }
 
+    /// `pause_all` for a tunnel that went away: downloads included. Their
+    /// tasks unpause whatever they find paused, so they are told to end.
+    pub async fn halt_all(&self) {
+        self.blocked.store(true, std::sync::atomic::Ordering::SeqCst);
+        self.halts.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let Some(session) = self.session_if_ready() else { return };
+        let handles = std::sync::Mutex::new(Vec::new());
+        session.with_torrents(|it| {
+            let mut hs = handles.lock().unwrap();
+            for (_, h) in it {
+                hs.push(h.clone());
+            }
+        });
+        for h in handles.into_inner().unwrap() {
+            let _ = session.pause(&h).await;
+        }
+    }
+
+    pub fn allow(&self) {
+        self.blocked.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Asked before every add and unpause. A resolve outlives the cancel of
+    /// the play that started it, and reached the swarm after the VPN was gone.
+    fn check_allowed(&self) -> Result<(), String> {
+        if self.blocked.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err("the VPN disconnected, so torrents are stopped".into());
+        }
+        Ok(())
+    }
+
+    /// For the moment after an add or unpause: `halt_all` may have run
+    /// while it was in flight and missed this torrent.
+    async fn keep_if_allowed(&self, session: &Arc<Session>, torrent_id: usize) -> Result<(), String> {
+        if let Err(e) = self.check_allowed() {
+            if let Some(handle) = session.get(torrent_id.into()) {
+                let _ = session.pause(&handle).await;
+            }
+            return Err(e);
+        }
+        Ok(())
+    }
+
     /// Whether the stall logger last saw this torrent starved of bytes with
     /// almost no live peers left. False for a torrent it has not sampled.
     fn swarm_is_dead(&self, torrent_id: usize) -> bool {
@@ -2012,6 +2063,7 @@ impl TorrentManager {
     pub fn spawn_episode_download(self: &Arc<Self>, session: &Arc<Session>, torrent_id: usize, file_id: usize, display_title: String, file_stem: String) {
         let mgr = self.clone();
         let session = session.clone();
+        let halts = self.halts.load(std::sync::atomic::Ordering::SeqCst);
         tokio::spawn(async move {
             {
                 let mut downloads = mgr.downloads.lock().await;
@@ -2093,6 +2145,13 @@ impl TorrentManager {
             let mut finished = false;
             let mut stalled = false;
             loop {
+                if mgr.halts.load(std::sync::atomic::Ordering::SeqCst) != halts {
+                    // Paused here too: `halt_all` may have run between this
+                    // loop's own unpause and its sleep.
+                    let _ = session.pause(&handle).await;
+                    fail(&mgr, torrent_id, file_id, "download stopped: the VPN disconnected".into()).await;
+                    return;
+                }
                 mgr.ensure_selected(&session, torrent_id, file_id).await;
                 // Belt to `pause_all`'s braces: whatever else pauses the
                 // torrent, the download resumes it.
@@ -2795,6 +2854,7 @@ impl TorrentManager {
                 ..Default::default()
             };
             let add_lo = make_add(&torrent_bytes)?;
+            self.check_allowed()?;
             if let Ok(AddTorrentResponse::ListOnly(lo)) = session.add_torrent(add_lo, Some(list_opts)).await {
                 if let Ok(iter) = lo.info.iter_file_details() {
                     let files: Vec<(usize, String, u64)> = iter
@@ -2857,6 +2917,7 @@ impl TorrentManager {
             only_files: pre_selected_file_id.map(|id| vec![id]),
             ..Default::default()
         };
+        self.check_allowed()?;
         let mut resp = session
             .add_torrent(add, Some(opts))
             .await
@@ -2874,6 +2935,7 @@ impl TorrentManager {
                 if self.pinned_file_in(id).is_some() {
                     self.clear_playing();
                 }
+                self.check_allowed()?;
                 resp = session
                     .add_torrent(make_add(&torrent_bytes)?, Some(AddTorrentOptions {
                         overwrite: true,
@@ -3037,7 +3099,9 @@ impl TorrentManager {
             .map_err(|e| format!("file selection failed: {}", e))?;
 
         // Errors if the torrent isn't paused — that's the normal case.
+        self.check_allowed()?;
         let _ = session.unpause(&handle).await;
+        self.keep_if_allowed(session, handle.id()).await?;
         stages.select_ms = stages.take();
 
         // Pre-buffer the file header before handing mpv the URL. This does two
@@ -5632,5 +5696,15 @@ mod tests {
         assert!(!filename_matches_episode("[SubsPlease] Sousou no Frieren - 05 (1080p).mkv", 6));
         // resolution/codec noise must not read as an episode
         assert!(!filename_matches_episode("Show (BD 1080p HEVC x265 10bit).mkv", 1080));
+    }
+
+    #[tokio::test]
+    async fn a_halted_manager_refuses_torrents_until_allowed() {
+        let mgr = TorrentManager::new();
+        assert!(mgr.check_allowed().is_ok());
+        mgr.halt_all().await;
+        assert!(mgr.check_allowed().is_err());
+        mgr.allow();
+        assert!(mgr.check_allowed().is_ok());
     }
 }

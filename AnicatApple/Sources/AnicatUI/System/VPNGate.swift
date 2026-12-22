@@ -14,7 +14,7 @@ enum VPNGate {
     private static let piactl = URL(fileURLWithPath: "/usr/local/bin/piactl")
 
     struct NotConnected: LocalizedError {
-        var errorDescription: String? { "The VPN did not connect, so playback was not started." }
+        var errorDescription: String? { "The VPN did not connect, so nothing was started." }
     }
 
     /// True only when this gate brought the tunnel up. A VPN the owner had
@@ -28,6 +28,21 @@ enum VPNGate {
     private static var isActive: Bool {
         UserDefaults.standard.bool(forKey: defaultsKey)
             && FileManager.default.isExecutableFile(atPath: piactl.path)
+    }
+
+    /// Whether torrent traffic may run at a `piactl` state. An unreadable
+    /// state counts as outside the tunnel.
+    static func isSafe(required: Bool, state: String?) -> Bool {
+        !required || state == "Connected"
+    }
+
+    /// Asks without connecting: work nobody pressed for is skipped, it never
+    /// raises the tunnel.
+    @MainActor
+    static func isSafeNow() async -> Bool {
+        guard isActive else { return true }
+        await release?.value
+        return isSafe(required: true, state: await run(["get", "connectionstate"]))
     }
 
     @MainActor
@@ -53,6 +68,8 @@ enum VPNGate {
         AppLog.write("[vpn] gave up waiting for Connected")
         throw NotConnected()
     }
+
+    @MainActor static var willRelease: Bool { connectedByUs && isActive }
 
     /// Drops the tunnel if `ensureConnected` raised it. The caller decides
     /// when nothing is playing or downloading.

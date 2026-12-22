@@ -1259,6 +1259,17 @@ impl AnicatEngine {
         self.torrents.pause_all().await;
     }
 
+    /// The VPN the host requires went away: stop all torrent traffic,
+    /// downloads included.
+    pub async fn halt_torrents(&self) {
+        self.torrents.halt_all().await;
+    }
+
+    /// The host has checked the tunnel again: torrents may run.
+    pub fn allow_torrents(&self) {
+        self.torrents.allow();
+    }
+
     /// Sign in (or out, with `None`) without rebuilding the engine.
     ///
     /// The engine is constructed once at launch, before the user has pasted

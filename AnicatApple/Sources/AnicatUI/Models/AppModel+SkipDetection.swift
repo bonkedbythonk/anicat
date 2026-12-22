@@ -223,6 +223,7 @@ extension AppModel {
             resumeFraction: nil,
             preload: true
         )
+        guard await vpnAllowsBackgroundWork(), !Task.isCancelled else { return nil }
         let began = Date()
         let otherURL = await Task.detached(priority: .utility) { () -> String? in
             try? await engine.resolveStream(req: req).url
